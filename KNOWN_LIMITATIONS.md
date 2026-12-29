@@ -1,0 +1,12 @@
+# Known limitations
+- No Renault, Peugeot or other real makes; vehicles are fictional. Only the concept coupé has a real interior.
+- Visual style is mostly low-poly; facades repeat; not photorealistic.
+- Performance on the target PC is unmeasured. High and Ultra are not for a GT 610.
+- Areas are about 1–1.3 km square with no seamless travel between them.
+- On-demand building depends on public OSM servers and can fail or take a minute.
+- All audio is synthesised.
+- Walking animation is sped up for running; jumping has no animation.
+- Narrow streets can push the camera close to walls.
+- Touch controls are minimal; no gamepad support.
+- Menu changes to graphics need a reload.
+- Seen twice in testing: Next's "This page couldn't load" right after a server restart; reloading after the server settled worked.
