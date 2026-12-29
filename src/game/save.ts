@@ -21,7 +21,8 @@ export interface Profile {
 
 export const newProfile = (name: string): Profile => ({
   version: 1, name, money: 250_000, xp: 0,
-  cars: [{ id: "citadine", color: 0xc8362f, engine: 1, suspension: 1, tyreWear: 0, body: 1, fuel: 40 }],
+  // A used Dacia Sandero Stepway is the classic first car in Algeria.
+  cars: [{ id: "sandero", color: 0xc8362f, engine: 1, suspension: 1, tyreWear: 0, body: 1, fuel: 50 }],
   activeCar: 0, homes: [], furniture: [], inventory: {}, outfit: "Casual_Male", discovered: [], completed: 0, region: "algiers", savedAt: Date.now(),
 });
 

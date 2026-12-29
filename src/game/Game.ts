@@ -4,6 +4,9 @@ import type { Region } from "@/lib/geo/types";
 import { Terrain, hash2, pointInPoly } from "./sim/terrain";
 import { VehicleSim, type Controls, type VehicleEnv, type Assists } from "./sim/vehicle";
 import { vehicleById } from "./sim/vehicleSpecs";
+import { TRAILERS, trailerById, TrailerSim } from "./sim/trailer";
+import { TrailerView } from "./render/trailerView";
+import { assetsAvailable } from "./assets";
 import { SURFACES } from "./sim/surfaces";
 import { Weather, type WeatherId } from "./sim/weather";
 import { RoadGraph } from "./sim/roadGraph";
@@ -22,7 +25,7 @@ import { allTextures } from "./assets";
 
 const DT = 1 / 120;
 export type CameraMode = "chase" | "hood" | "cockpit" | "cinematic";
-export type MissionType = "delivery" | "taxi" | "race" | "photo";
+export type MissionType = "delivery" | "taxi" | "race" | "photo" | "transport";
 interface Mission { type: MissionType; title: string; targets: { x: number; z: number }[]; step: number; time: number; reward: number }
 
 export interface Hud {
@@ -32,6 +35,7 @@ export interface Hud {
   abs: boolean; tcs: boolean; safety: boolean; fps: number; frameMs: number; drawCalls: number; triangles: number; physicsMs: number; aiMs: number;
   shop: { title: string; offers: Offer[]; property?: { price: number; owned: boolean }; furnish?: { item: string; label: string; count: number }[] } | null;
   rainOnGlass: number; interiorModel: boolean; loading: number;
+  trailer: { id: string; name: string; mass: number; cargo: number; payload: number; angle: number; attached: boolean; over: boolean; tongue: number; distance: number } | null;
 }
 
 export class Game {
@@ -61,6 +65,10 @@ export class Game {
   private mission: Mission | null = null;
   private beacon: THREE.Mesh;
   private passenger: Actor | null = null;
+  private trailer: TrailerSim | null = null;
+  private trailerView: TrailerView | null = null;
+  private prevT = new THREE.Vector3(); private currT = new THREE.Vector3();
+  private prevTQ = new THREE.Quaternion(); private currTQ = new THREE.Quaternion();
 
   mode: "foot" | "car" = "car";
   cameraMode: CameraMode = "chase";
@@ -114,6 +122,8 @@ export class Game {
   async init(progress: (s: string) => void) {
     progress("Starting physics");
     await RAPIER.init();
+    progress("Checking optional art pack");
+    await assetsAvailable();
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = DT;
     progress("Building terrain");
@@ -148,6 +158,8 @@ export class Game {
 
     progress("Loading vehicle");
     await this.spawnCar(sx, sz, syaw);
+    progress("Parking a trailer");
+    this.spawnTrailer(undefined, sx, sz, syaw);
     this.camYaw = syaw;
     progress("Loading character");
     this.player = await Actor.create("characters/" + p.outfit, 1.76, { shadow: true });
@@ -215,6 +227,7 @@ export class Game {
   }
 
   private async spawnCar(x: number, z: number, yaw: number) {
+    this.trailer?.detach();
     const owned = this.profile.cars[this.profile.activeCar];
     const spec = vehicleById(owned.id);
     const view = await VehicleView.create(spec, owned.color, { detail: this.settings.vehicleDetail, shadows: this.settings.shadows > 0, player: true });
@@ -227,6 +240,81 @@ export class Game {
     this.scene.add(view.root);
     const t = this.car.body.translation();
     this.prevP.set(t.x, t.y, t.z); this.currP.copy(this.prevP);
+  }
+
+  /** Park a trailer beside the nearest street (or behind the car when it is already driving). */
+  spawnTrailer(id?: string, aroundX?: number, aroundZ?: number, yaw?: number) {
+    const me = this.focus();
+    const x = aroundX ?? me.x, z = aroundZ ?? me.z;
+    const a0 = yaw ?? (this.mode === "car" ? Math.atan2(this.car.forward().x, this.car.forward().z) : 0);
+    const spec = id ? trailerById(id) : TRAILERS[this.region.climate === "desert" ? 2 : this.region.climate === "coast" ? 1 : 0];
+    const spot = this.findParking(x, z, a0);
+    this.removeTrailer();
+    const sim = new TrailerSim(RAPIER, this.world, spec, spot.x, spot.z, spot.a);
+    const view = TrailerView.create(spec, sim.coM, sim.halfLength, { detail: this.settings.vehicleDetail, shadows: this.settings.shadows > 0 });
+    this.scene.add(view.root);
+    this.trailer = sim;
+    this.trailerView = view;
+    const t = sim.translation(), q = sim.rotation();
+    this.prevT.set(t.x, t.y, t.z); this.currT.copy(this.prevT);
+    this.prevTQ.set(q.x, q.y, q.z, q.w); this.currTQ.copy(this.prevTQ);
+    view.root.position.copy(this.prevT);
+    view.root.quaternion.copy(this.prevTQ);
+    void this.terrain;
+  }
+
+  private findParking(x: number, z: number, yaw: number): { x: number; z: number; a: number } {
+    const half = this.region.half - 14;
+    let best: { x: number; z: number; a: number; score: number } | null = null;
+    for (let i = 0; i < 72; i++) {
+      const ang = yaw + (i % 2 ? 1 : -1) * i * 0.22;
+      const dist = 14 + (i % 12) * 5;
+      const px = x + Math.sin(ang) * dist, pz = z + Math.cos(ang) * dist;
+      if (Math.abs(px) > half || Math.abs(pz) > half) continue;
+      if (this.terrain.surface(px, pz) === "water") continue;
+      if (this.region.buildings.some((b) => Math.abs(b.p[0] - px) < 40 && Math.abs(b.p[1] - pz) < 40 && pointInPoly(px, pz, b.p))) continue;
+      const r = this.terrain.roadAt(px, pz, 5);
+      if (!r) continue;
+      const s = r.seg, a = Math.atan2(s.bx - s.ax, s.bz - s.az);
+      // Park it beside the kerb, not on the carriageway.
+      const len = s.len || 1, dx = (s.bx - s.ax) / len, dz = (s.bz - s.az) / len;
+      const along = Math.max(0, Math.min(len, ((px - s.ax) * dx + (pz - s.az) * dz)));
+      const cx = s.ax + dx * along, cz = s.az + dz * along;
+      const sideX = cx - dz * (r.road.w / 2 + 2.2), sideZ = cz + dx * (r.road.w / 2 + 2.2);
+      if (this.terrain.roadAt(sideX, sideZ, 0.4)) continue;
+      const score = Math.abs(r.dist - (r.road.w / 2 + 2.6)) + dist * 0.05;
+      if (!best || score < best.score) best = { x: sideX, z: sideZ, a, score };
+      if (best && best.score < 0.9) break;
+    }
+    return best ? { x: best.x, z: best.z, a: best.a } : { x, z, a: yaw };
+  }
+
+  private removeTrailer() {
+    this.trailer?.detach();
+    if (this.trailer) this.world.removeRigidBody(this.trailer.body);
+    if (this.trailerView) this.scene.remove(this.trailerView.root);
+    this.trailer = null;
+    this.trailerView = null;
+  }
+
+  /** J: couple or release the trailer. */
+  toggleHitch() {
+    const t = this.trailer;
+    if (!t) { this.say("No trailer here — pick one in the menu"); return; }
+    if (t.attached) {
+      t.detach();
+      this.audio.step(0.25);
+      this.say("Trailer released. Reverse up and press J to couple again.");
+      return;
+    }
+    if (this.mode !== "car") { this.say("Get in the car to couple the trailer"); return; }
+    if (Math.abs(this.car.speed) > 1) { this.say("Stop the car before coupling"); return; }
+    const err = t.attach(this.car);
+    if (err) { this.say(err); return; }
+    this.audio.step(0.35);
+    this.say(this.car.spec.towCapacity < t.mass
+      ? `Coupled — ${t.spec.name} (${t.mass} kg) exceeds this car's ${this.car.spec.towCapacity} kg limit!`
+      : `Coupled: ${t.spec.name} · ${t.mass} kg · tongue ${t.tongueLoad.toFixed(0)} kg`);
   }
 
   private syncOwned() {
@@ -319,6 +407,19 @@ export class Game {
   async startMission(type: MissionType) {
     this.endMission();
     const me = this.focus();
+    if (type === "transport") {
+      const spot = this.findParking(me.x, me.z, this.mode === "car" ? Math.atan2(this.car.forward().x, this.car.forward().z) : 0);
+      if (!this.trailer?.attached) {
+        // A transport job always starts with a coupled trailer of the right type.
+        this.spawnTrailer("cargo", spot.x, spot.z, spot.a);
+        if (this.trailer && this.mode === "car") this.trailer.attach(this.car, 80);
+      }
+      const far = this.randomRoadPoint(me, 260, 700);
+      const dist = Math.hypot(far.x - me.x, far.z - me.z);
+      this.mission = { type, title: "Transport: tow the trailer to the depot", targets: [far], step: 0, time: dist / 9 + 120, reward: Math.round(4000 + dist * 9) };
+      this.say(this.mission.title + " — keep it below the speed limit, the trailer is loaded");
+      return;
+    }
     const a = this.randomRoadPoint(me, 40, 220), b = this.randomRoadPoint(a, 120, 450);
     const dist = Math.hypot(b.x - a.x, b.z - a.z);
     if (type === "delivery") this.mission = { type, title: "Delivery: collect the parcel", targets: [a, b], step: 0, time: (dist + Math.hypot(a.x - me.x, a.z - me.z)) / 5 + 45, reward: Math.round(1500 + dist * 8) };
@@ -377,6 +478,10 @@ export class Game {
     const d = Math.hypot(t.x - me.x, t.z - me.z);
     const stopped = this.mode === "foot" || Math.abs(this.car.speed) < 2;
     if (m.type === "race" && d < 9) { m.step++; this.audio.coin(); if (m.step >= m.targets.length) { m.step--; this.complete(); } }
+    else if (m.type === "transport" && d < 12 && stopped) {
+      if (!this.trailer?.attached) { this.say("The trailer is not attached — couple it (J) and try again"); return; }
+      this.complete();
+    }
     else if ((m.type === "delivery" || m.type === "taxi") && d < 8 && stopped) {
       if (m.type === "taxi" && this.mode !== "car") return;
       if (m.step === 0) {
@@ -485,6 +590,7 @@ export class Game {
       const r = this.terrain.roadAt(t.x, t.z, 30);
       this.car.reset(this.envFor(), r ? undefined : this.terrain.segs[0].ax, r ? undefined : this.terrain.segs[0].az);
     }
+    if (p.has("KeyJ")) this.toggleHitch();
     if (p.has("KeyP")) this.takePhoto();
   }
 
@@ -522,6 +628,12 @@ export class Game {
       // Hard protective guarantee on top of braking: the car cannot reach a child.
       const v = this.car.body.linvel();
       this.car.body.setLinvel({ x: v.x * 0.965, y: v.y, z: v.z * 0.965 }, true);
+    }
+    const brakeCmd = this.mode === "car" ? Math.max(this.controls.brake, this.controls.handbrake ? 0.55 : 0) : 0;
+    this.trailer?.step(DT, env, this.car, brakeCmd, this.controls.handbrake);
+    if (this.trailer?.attached && Math.abs(this.trailer.angle) > 1.5 && this.mode === "car") {
+      this.trailer.detach();
+      this.say("Jack-knifed — coupling released");
     }
     const pre = this.car.body.linvel();
     this.world.step();
@@ -662,7 +774,7 @@ export class Game {
         this.camYaw += Math.atan2(Math.sin(yaw - this.camYaw), Math.cos(yaw - this.camYaw)) * Math.min(1, dt * 4);
         if (!(this.down("KeyW") || this.down("ArrowUp"))) { /* orbit persists while parked */ } else this.camOrbit *= Math.exp(-dt * 2);
         const a = this.camYaw + this.camOrbit + (reversing ? Math.PI : 0);
-        const dist = this.car.spec.length + 2.4 + Math.abs(this.car.speed) * 0.03;
+        const dist = this.car.spec.length + 2.4 + (this.trailer?.attached ? Math.min(6, this.trailer.spec.length * 0.6) : 0) + Math.abs(this.car.speed) * 0.03;
         const target = root.position.clone().add(new THREE.Vector3(0, 0.9, 0));
         const want = new THREE.Vector3(target.x - Math.sin(a) * dist, target.y + 0.6 + this.camPitch * 4, target.z - Math.cos(a) * dist);
         this.occlude(target, want);
@@ -730,6 +842,13 @@ export class Game {
       this.physicsStep(envv);
       this.currP.copy(this.car.body.translation() as THREE.Vector3);
       this.currQ.copy(this.car.body.rotation() as THREE.Quaternion);
+      if (this.trailer) {
+        this.prevT.copy(this.currT);
+        this.prevTQ.copy(this.currTQ);
+        const tt = this.trailer.translation(), tq = this.trailer.rotation();
+        this.currT.set(tt.x, tt.y, tt.z);
+        this.currTQ.set(tq.x, tq.y, tq.z, tq.w);
+      }
     }
     this.physicsMs = performance.now() - t0;
     if (this.currP.y < -40) this.car.reset(envv, this.terrain.segs[0].ax, this.terrain.segs[0].az);
@@ -738,6 +857,10 @@ export class Game {
     this.carView.root.position.lerpVectors(this.prevP, this.currP, alpha);
     this.carView.root.quaternion.slerpQuaternions(this.prevQ, this.currQ, alpha);
     this.carView.animate(this.car.wheels, this.car.steer);
+    if (this.trailer && this.trailerView) {
+      this.trailerView.sync(this.trailer, alpha, this.prevT, this.prevTQ);
+      this.trailerView.setWheelSpin(this.trailer.wheels[0]?.angle ?? 0);
+    }
     if (this.mode === "foot" || this.interior) this.walk(dt);
 
     const t1 = performance.now();
@@ -747,6 +870,7 @@ export class Game {
     for (const c of this.traffic.cars) threats.push({ x: c.x, z: c.z, vx: Math.sin(c.yaw) * c.speed, vz: Math.cos(c.yaw) * c.speed, vehicle: true });
     if (this.mode === "foot" && !this.interior) threats.push({ x: this.pos.x, z: this.pos.z, vx: 0, vz: 0, vehicle: false });
     const obstacles: Obstacle[] = [{ x: carT.x, z: carT.z, speed: this.car.speed, r: this.car.spec.length / 2 }];
+    if (this.trailer) { const tt = this.trailer.translation(); obstacles.push({ x: tt.x, z: tt.z, speed: this.car.speed, r: this.trailer.halfLength }); }
     if (this.mode === "foot" && !this.interior) obstacles.push({ x: this.pos.x, z: this.pos.z, speed: 0, r: 0.5 });
     for (const c of this.traffic.cars) obstacles.push({ x: c.x, z: c.z, speed: c.speed, r: c.spec.length / 2 });
     for (const p of this.life.people) if (this.terrain.roadAt(p.x, p.z, -0.3)) obstacles.push({ x: p.x, z: p.z, speed: 0, r: 0.6 });
@@ -776,6 +900,7 @@ export class Game {
     this.env.setFocus(this.camera.position.distanceTo(this.mode === "car" ? this.carView.root.position : this.pos));
     const lightsOn = this.env.night > 0.3 || this.weather.v.rain > 0.3 || this.weather.v.fog > 0.5;
     this.carView.setLights(lightsOn, this.controls.brake > 0 && this.car.gear > 0);
+    this.trailerView?.setLights(lightsOn, this.controls.brake > 0 || this.controls.handbrake);
 
     const gear = this.car.gear < 0 ? "R" : this.car.gear === 0 ? "N" : String(this.car.gear);
     if (this.car.gear !== this.lastGear) { this.lastGear = this.car.gear; if (this.mode === "car") this.audio.shift(); }
@@ -857,6 +982,11 @@ export class Game {
       physicsMs: this.physicsMs, aiMs: this.aiMs, shop,
       rainOnGlass: this.mode === "car" && this.cameraMode === "cockpit" && !this.interior ? this.weather.v.rain : 0,
       interiorModel: this.carView.hasInterior, loading: this.loading,
+      trailer: this.trailer ? {
+        id: this.trailer.spec.id, name: this.trailer.spec.name, mass: Math.round(this.trailer.mass), cargo: Math.round(this.trailer.cargo),
+        payload: this.trailer.spec.payload, angle: this.trailer.angle, attached: this.trailer.attached, tongue: this.trailer.tongueLoad,
+        over: this.trailer.mass > this.car.spec.towCapacity, distance: Math.hypot(this.trailer.translation().x - t.x, this.trailer.translation().z - t.z),
+      } : null,
     });
   }
 
@@ -940,6 +1070,7 @@ export class Game {
     window.removeEventListener("blur", this.blur);
     this.canvas.removeEventListener("pointermove", this.pointer);
     this.audio.suspend();
+    this.removeTrailer();
     this.traffic?.destroy();
     this.life?.destroy();
     this.map?.destroy();

@@ -5,10 +5,12 @@ import type { Region } from "@/lib/geo/types";
 import { loadSettings, saveSettings, PRESETS, type Settings } from "@/game/settings";
 import { listProfiles, saveProfile, deleteProfile, newProfile, parseProfile, storageInfo, type Profile } from "@/game/save";
 import { allowedWeather, WEATHER } from "@/game/sim/weather";
+import { TRAILERS } from "@/game/sim/trailer";
 import SettingsPanel from "./SettingsPanel";
 import NationalMap from "./NationalMap";
 
 interface RegionInfo { id: string; name: string; lat: number; lon: number; climate?: string; roads?: number; buildings?: number; dynamic?: boolean }
+interface Place { n: string; w: string; lat: number; lon: number; climate: string; kind: "city" | "district" | "town" }
 
 const btn = "rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20 disabled:opacity-40";
 const primary = "rounded-lg bg-emerald-500 px-4 py-2 font-bold text-black hover:bg-emerald-400 disabled:opacity-40";
@@ -17,7 +19,7 @@ const panel = "rounded-2xl border border-white/10 bg-slate-950/85 p-4 backdrop-b
 const CONTROLS = [
   ["W A S D / arrows", "drive / walk"], ["Space", "handbrake / jump"], ["Shift", "run"], ["E", "enter/exit car, doors, counters"], ["C", "camera: chase, hood, cockpit, cinematic"],
   ["V", "look back"], ["Mouse drag", "orbit camera"], ["T", "automatic / manual"], ["Q / Z", "shift up / down"], ["B / Y", "ABS / traction control"],
-  ["H", "horn (on foot: call car)"], ["R", "put car back on road"], ["P", "photo"], ["M", "large map"], ["Esc", "menu"],
+  ["H", "horn (on foot: call car)"], ["J", "hitch / release trailer"], ["R", "put car back on road"], ["P", "photo"], ["M", "large map"], ["Esc", "menu"],
 ];
 
 export default function GameApp() {
@@ -40,6 +42,10 @@ export default function GameApp() {
   const [bench, setBench] = useState("");
   const [storage, setStorage] = useState("");
   const [tab, setTab] = useState<"play" | "map" | "settings" | "help">("play");
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [query, setQuery] = useState("");
+  const [tile, setTile] = useState(500);
+  const [detail, setDetail] = useState<"standard" | "high">("standard");
 
   const refresh = useCallback(async () => {
     try {
@@ -55,9 +61,13 @@ export default function GameApp() {
     setSettings(loadSettings());
     void refresh();
     Promise.all([
-      fetch("/data/regions/index.json").then((r) => r.json()),
-      fetch("/api/regions").then((r) => r.json()).catch(() => []),
-    ]).then(([a, b]: [RegionInfo[], RegionInfo[]]) => setRegions([...a, ...b.map((x) => ({ ...x, dynamic: true }))])).catch(() => setError("Could not load the region list"));
+      fetch("/data/regions/index.json").then((r) => r.json()).catch(() => []) as Promise<RegionInfo[]>,
+      fetch("/data/places.json").then((r) => r.json()).catch(() => []) as Promise<Place[]>,
+      fetch("/api/regions").then((r) => r.json()).catch(() => []) as Promise<RegionInfo[]>,
+    ]).then(([baked, realPlaces, dynamic]) => {
+      setPlaces(Array.isArray(realPlaces) ? realPlaces : []);
+      setRegions([...(Array.isArray(baked) ? baked : []), ...(Array.isArray(dynamic) ? dynamic : []).map((x) => ({ ...x, dynamic: true }))]);
+    }).catch(() => setError("Could not load the region list"));
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") navigator.serviceWorker.register("/sw.js").catch(() => {});
     return () => game.current?.dispose();
   }, [refresh]);
@@ -117,9 +127,9 @@ export default function GameApp() {
   }
 
   async function pickLocation(lat: number, lon: number, label: string) {
-    setError(""); setBusy(`Fetching ${label} from OpenStreetMap… this can take up to a minute`);
+    setError(""); setBusy(`Building ${label} (${(tile * 2) / 1000} km × ${(tile * 2) / 1000} km${detail === "high" ? ", 5 m elevation" : ""}) from OpenStreetMap… this can take up to two minutes`);
     try {
-      const res = await fetch("/api/regions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lat, lon, name: label }) });
+      const res = await fetch("/api/regions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lat, lon, name: label, half: tile, detail }) });
       const j = (await res.json()) as { id?: string; error?: string };
       if (!res.ok || !j.id) throw new Error(j.error ?? "Build failed");
       setRegions((r) => (r.some((x) => x.id === j.id) ? r : [...r, { id: j.id!, name: label, lat, lon, dynamic: true }]));
@@ -149,7 +159,7 @@ export default function GameApp() {
           <div className="mx-auto max-w-3xl px-4 py-8">
             <p className="text-xs font-bold uppercase tracking-[0.35em] text-amber-300">The Living Algeria</p>
             <h1 className="text-4xl font-black sm:text-6xl">Algeria Open World</h1>
-            <p className="mt-2 max-w-xl text-slate-300">Drive, walk and work in places built from real Algerian map and elevation data, with weather that changes how your car grips the road.</p>
+            <p className="mt-2 max-w-xl text-slate-300">Drive, walk and tow in real Algerian streets built metre by metre from OpenStreetMap and elevation data. Real cars sold in Algeria — Dacia, Renault, Peugeot, Toyota, Hyundai, Fiat, Iveco — with seven towable trailers.</p>
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-500/20 p-3 text-red-200">{error}</p>}
             {status === "loading" ? (
               <div className={`${panel} mt-6`}><p className="animate-pulse text-lg font-semibold">{loading}…</p></div>
@@ -192,11 +202,46 @@ export default function GameApp() {
                       <p className="mt-3 text-xs text-slate-400">{storage}</p>
                     </>
                   )}
-                  {tab === "map" && <NationalMap baked={regions.filter((r) => !r.dynamic)} onPick={pickLocation} />}
+                  {tab === "map" && (
+                    <>
+                      <NationalMap baked={regions.filter((r) => !r.dynamic)} onPick={pickLocation} />
+                      <div className="mt-3 rounded-xl border border-white/10 bg-white/5 p-3">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-bold text-emerald-300">Real places · متر بمتر</span>
+                          <label className="text-slate-300">Tile
+                            <select value={tile} onChange={(e) => setTile(Number(e.target.value))} className="ml-1 rounded bg-slate-800 px-1.5 py-1">
+                              <option value={500}>1 km × 1 km</option>
+                              <option value={1000}>2 km × 2 km</option>
+                              <option value={2000}>4 km × 4 km</option>
+                            </select>
+                          </label>
+                          <label className="text-slate-300">Elevation
+                            <select value={detail} onChange={(e) => setDetail(e.target.value as "standard" | "high")} className="ml-1 rounded bg-slate-800 px-1.5 py-1">
+                              <option value="standard">10 m</option>
+                              <option value="high">5 m (slower)</option>
+                            </select>
+                          </label>
+                        </div>
+                        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search a city or district: Batna, Bab El Oued, Oran…" className="mt-2 w-full rounded bg-slate-800 px-2 py-1.5 text-sm" />
+                        <div className="mt-2 grid max-h-52 gap-1 overflow-y-auto sm:grid-cols-2">
+                          {places
+                            .filter((p) => !query.trim() || p.n.toLowerCase().includes(query.trim().toLowerCase()) || p.w.toLowerCase().includes(query.trim().toLowerCase()))
+                            .slice(0, 40)
+                            .map((p) => (
+                              <button key={p.n + p.w} disabled={!!busy} onClick={() => pickLocation(p.lat, p.lon, p.n)}
+                                className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-2 py-1.5 text-left text-sm hover:bg-white/15 disabled:opacity-40">
+                                <span>{p.n}</span><span className="text-[10px] text-slate-400">{p.w} · {p.kind}</span>
+                              </button>
+                            ))}
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">Each tile is built from real OSM streets, buildings, sidewalks, crossings, lamps, trees, walls and shop names, then cached in PostgreSQL.</p>
+                      </div>
+                    </>
+                  )}
                   {tab === "settings" && <SettingsPanel value={settings} onChange={changeSettings} />}
                   {tab === "help" && <dl className="grid gap-1 text-sm sm:grid-cols-2">{CONTROLS.map(([k, v]) => <div key={k} className="flex gap-2"><dt className="min-w-32 font-mono text-emerald-300">{k}</dt><dd>{v}</dd></div>)}</dl>}
                 </div>
-                <p className="mt-4 text-[11px] text-slate-400">Map data © OpenStreetMap contributors (ODbL). Models: Kenney, Quaternius, Poly Haven (CC0); “Car Concept” by Eric Chadwick / DGG (CC BY 4.0). Vehicles are fictional. All people and police events are fictional.</p>
+                <p className="mt-4 text-[11px] text-slate-400">Map, street furniture and place names © OpenStreetMap contributors (ODbL). Elevation: Terrarium tiles (SRTM and others, AWS Open Data). Vehicles are real models sold in Algeria, built procedurally from their published dimensions — no manufacturer badges or licensed 3D scans are used. Trailers, people and police events are fictional.</p>
               </>
             )}
           </div>
@@ -240,6 +285,16 @@ export default function GameApp() {
               <div className="mt-1 text-xs">Fuel {hud.fuel.toFixed(0)} L · Engine {(hud.engine * 100).toFixed(0)}% · Susp. {(hud.suspension * 100).toFixed(0)}% · Body {(hud.body * 100).toFixed(0)}% · Tyres {(hud.tyres * 100).toFixed(0)}%</div>
               <div className="mt-1 flex gap-2 text-xs font-bold"><span className={hud.abs ? "text-amber-300" : "text-white/25"}>ABS</span><span className={hud.tcs ? "text-amber-300" : "text-white/25"}>TCS</span>{hud.fuel < 8 && <span className="text-orange-400">LOW FUEL</span>}{hud.engine < 0.6 && <span className="text-red-400">ENGINE</span>}</div>
               <div className="mt-1 text-[11px] text-slate-400">{hud.car} · {hud.carClass}{hud.camera === "cockpit" && (hud.interiorModel ? " · modelled cockpit" : " · procedural cockpit")}</div>
+              {hud.trailer && (
+                <div className={`mt-2 rounded-lg px-2 py-1 text-[11px] ${hud.trailer.over ? "bg-red-500/25" : "bg-white/5"}`}>
+                  <div className="font-semibold">{hud.trailer.attached ? "Towing" : "Trailer parked"} · {hud.trailer.name}</div>
+                  <div className="text-slate-300">{hud.trailer.mass} kg · {hud.trailer.payload} kg payload · tongue {hud.trailer.tongue.toFixed(0)} kg</div>
+                  {hud.trailer.attached
+                    ? <div className={Math.abs(hud.trailer.angle) > 0.9 ? "text-amber-300" : "text-slate-400"}>articulation {(hud.trailer.angle * 180 / Math.PI).toFixed(0)}°{Math.abs(hud.trailer.angle) > 0.9 ? " — jack-knife risk" : ""}</div>
+                    : <div className="text-slate-400">J — couple ({hud.trailer.distance.toFixed(1)} m away)</div>}
+                  {hud.trailer.over && <div className="text-red-300">Exceeds this car&apos;s tow rating</div>}
+                </div>
+              )}
             </div>
           )}
 
@@ -284,6 +339,18 @@ export default function GameApp() {
                   <div className="space-y-3 text-sm">
                     <div><h4 className="mb-1 font-bold">Weather</h4>{allowedWeather(regions.find((r) => r.id === regionId)?.climate as Region["climate"] ?? "inland").map((w) => <button key={w} className={`${btn} mb-2 mr-2 ${hud.weather === w ? "ring-2 ring-emerald-400" : ""}`} onClick={() => { g.setWeather(w); setMenu(""); }}>{WEATHER[w].label}</button>)}
                       <p className="text-xs text-slate-400">Weather builds up gradually: roads take about half a minute to get fully wet and dry slowly.</p></div>
+                    <div>
+                      <h4 className="mb-1 font-bold">Trailer</h4>
+                      <p className="mb-1 text-xs text-slate-400">Choose a trailer and park it beside the street near you. Drive up to the coupling and press J.</p>
+                      <div className="flex flex-wrap gap-2">
+                        {TRAILERS.map((t) => (
+                          <button key={t.id} className={`${btn} ${hud.trailer?.id === t.id ? "ring-2 ring-emerald-400" : ""}`}
+                            onClick={() => { g.spawnTrailer(t.id); setMenu(""); }}>
+                            {t.name} <span className="text-xs text-slate-400">· {t.mass + t.payload} kg</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <label className="block">Time of day <input type="range" min={0} max={23.9} step={0.1} defaultValue={hud.hour} onChange={(e) => g.setHour(Number(e.target.value))} className="w-64 align-middle" /></label>
                     <label className="block">Volume <input type="range" min={0} max={1} step={0.05} defaultValue={g.audio.volume} onChange={(e) => g.audio.setVolume(Number(e.target.value))} className="w-64 align-middle" /></label>
                     <div className="flex flex-wrap gap-2">
@@ -295,7 +362,7 @@ export default function GameApp() {
                 )}
                 {menu === "missions" && (
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {([["delivery", "Delivery", "Collect a parcel and drop it off in time."], ["taxi", "Taxi", "Pick up a passenger and drive them across town."], ["race", "Time trial", "Fictional closed-road checkpoint event."], ["photo", "Photography", "Find a place and photograph it with P."]] as const).map(([t, l, d]) => (
+                    {([["delivery", "Delivery", "Collect a parcel and drop it off in time."], ["taxi", "Taxi", "Pick up a passenger and drive them across town."], ["transport", "Trailer transport", "Tow a loaded trailer across the city."], ["race", "Time trial", "Fictional closed-road checkpoint event."], ["photo", "Photography", "Find a place and photograph it with P."]] as const).map(([t, l, d]) => (
                       <button key={t} className="rounded-xl bg-white/5 p-3 text-left hover:bg-white/15" onClick={() => { void g.startMission(t); setMenu(""); }}><b>{l}</b><br /><span className="text-xs text-slate-400">{d}</span></button>
                     ))}
                     {hud.mission && <button className={btn} onClick={() => { g.endMission(); setMenu(""); }}>Abandon current mission</button>}

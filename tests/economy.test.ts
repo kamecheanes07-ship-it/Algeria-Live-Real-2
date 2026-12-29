@@ -2,12 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buy, buyProperty, offers, Wanted, PROPERTY_PRICE } from "../src/game/gameplay/economy";
 import { newProfile, parseProfile } from "../src/game/save";
+import { vehicleById } from "../src/game/sim/vehicleSpecs";
 
 test("purchases deduct money and refuse when too poor", () => {
   const p = newProfile("t");
   assert.equal(buy(p, "grocery", "food:dates"), null);
   assert.equal(p.money, 250_000 - 350);
-  assert.equal(buy(p, "dealership", "car:concept"), "Not enough dinars");
+  assert.equal(buy(p, "dealership", "car:hilux"), "Not enough dinars");
   assert.equal(p.cars.length, 1);
 });
 test("garage repairs, fuel station refills", () => {
@@ -16,7 +17,7 @@ test("garage repairs, fuel station refills", () => {
   assert.equal(buy(p, "garage", "repair"), null);
   assert.equal(p.cars[0].engine, 1);
   assert.equal(buy(p, "fuel", "fuel"), null);
-  assert.equal(p.cars[0].fuel, 45);
+  assert.equal(p.cars[0].fuel, vehicleById(p.cars[0].id).tank);
   assert.equal(offers("fuel", p).length, 0);
 });
 test("property can be bought once", () => {

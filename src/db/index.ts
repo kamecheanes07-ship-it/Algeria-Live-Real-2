@@ -1,11 +1,10 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
+// The prebaked regions need no database: the game runs (and the app builds)
+// without PostgreSQL. On-demand region building uses it when configured.
 const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is required");
-}
+export const hasDb = !!databaseUrl;
 
 const globalForDb = globalThis as typeof globalThis & {
   __arenaNextJsPostgresqlPool?: Pool;
@@ -14,7 +13,8 @@ const globalForDb = globalThis as typeof globalThis & {
 export const pool =
   globalForDb.__arenaNextJsPostgresqlPool ??
   new Pool({
-    connectionString: databaseUrl,
+    connectionString: databaseUrl ?? "postgres://postgres:postgres@127.0.0.1:5432/postgres",
+    connectionTimeoutMillis: 3000,
   });
 
 if (process.env.NODE_ENV !== "production") {

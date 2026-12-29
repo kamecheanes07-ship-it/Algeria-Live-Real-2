@@ -6,7 +6,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "assets": "node scripts/fetch-assets.mjs",
+    "build:vehicles": "tsx scripts/build-vehicle-db.ts",
+    "build:regions": "tsx scripts/build-regions.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

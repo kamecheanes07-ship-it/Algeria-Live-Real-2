@@ -40,7 +40,7 @@ export function offers(type: VenueType, p: Profile): Offer[] {
       ];
     }
     case "fuel": {
-      const car = p.cars[p.activeCar], litres = Math.max(0, 45 - car.fuel);
+      const car = p.cars[p.activeCar], tank = vehicleById(car.id).tank, litres = Math.max(0, tank - car.fuel);
       return litres > 0.5 ? [{ id: "fuel", label: `Fill up ${litres.toFixed(1)} L`, price: Math.round(litres * FUEL_PRICE) }] : [];
     }
     case "house": case "apartment": return [];
@@ -58,11 +58,11 @@ export function buy(p: Profile, type: VenueType, offerId: string): string | null
   if (kind === "outfit") p.outfit = arg;
   else if (kind === "item") p.inventory[arg] = 1;
   else if (kind === "furn") p.inventory["furn_" + arg] = (p.inventory["furn_" + arg] ?? 0) + 1;
-  else if (kind === "car") { p.cars.push({ id: arg, color: PAINTS[p.cars.length % PAINTS.length], engine: 1, suspension: 1, tyreWear: 0, body: 1, fuel: 45 }); p.activeCar = p.cars.length - 1; }
+  else if (kind === "car") { p.cars.push({ id: arg, color: PAINTS[p.cars.length % PAINTS.length], engine: 1, suspension: 1, tyreWear: 0, body: 1, fuel: vehicleById(arg).tank }); p.activeCar = p.cars.length - 1; }
   else if (kind === "repair") { car.engine = car.suspension = car.body = 1; car.tyreWear = 0; }
   else if (kind === "paint") car.color = Number(arg);
   else if (kind === "use") p.activeCar = Number(arg);
-  else if (kind === "fuel") car.fuel = 45;
+  else if (kind === "fuel") car.fuel = vehicleById(car.id).tank;
   return null;
 }
 

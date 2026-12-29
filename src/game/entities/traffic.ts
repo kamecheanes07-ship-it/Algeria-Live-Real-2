@@ -144,11 +144,11 @@ export class Traffic {
     const e = this.graph.randomEdgeNear(this.graph.drive, px, pz, min, max);
     if (!e) return null;
     this.pending++;
-    const civil = VEHICLES.filter((v) => v.id !== "concept");
-    let spec = police ? vehicleById("berline") : civil[Math.floor(Math.random() * civil.length)];
-    let color: number | null = police ? null : COLORS[Math.floor(Math.random() * COLORS.length)];
-    if (police) spec = { ...spec, model: "police" };
-    else if (Math.random() < 0.12) { spec = { ...vehicleById("berline"), model: "taxi" }; color = null; }
+    // Realistic fleet mix: mostly Algerian-market hatchbacks and taxis, few large vans.
+    const civil = VEHICLES.filter((v) => !["hilux", "sprinter", "daily", "doblò", "h1"].includes(v.id));
+    let spec = police ? vehicleById("symbol") : civil[Math.floor(Math.random() * civil.length)];
+    let color: number | null = police ? 0x1c3f94 : COLORS[Math.floor(Math.random() * COLORS.length)];
+    if (!police && Math.random() < 0.14) { spec = vehicleById("symbol"); color = 0xf7f3d9; }
     const view = await VehicleView.create(spec, color, { detail: 0, shadows: this.shadows });
     this.pending--;
     if (!this.alive) return null;

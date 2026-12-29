@@ -1,20 +1,31 @@
 # Project status
-**Playable early release, not the complete product in the directive.** "Partial" means code exists and runs but the milestone's scope is not met.
+
+**Playable early release, not the finished product in the directive.** "Partial" means the code exists and runs but the milestone's scope is not met.
+
+Last verified: 2026-12-29 — `npm run typecheck` clean, `npm run build` succeeds, `npm test` **27/27 pass** (physics 13, trailer 6, economy 5, render 3 — see TEST_REPORT.md).
 
 | Milestone | State | Notes |
 |---|---|---|
-| 0 Environment/engine | Partial | Choice made by reasoning; engines were not benchmarked against each other |
-| 1 Web + graphics foundation | Done | |
-| 2 Asset pipeline | Done | `scripts/fetch-assets.mjs` |
-| 3 Algerian driving scene | Partial | Real geography; low-poly models, procedural facades, not photoreal |
-| 4 Vehicle physics | Done for the simplified model | Node tests; not validated against real vehicles |
-| 5 Weather + surfaces | Done | |
-| 6 Walkable player | Partial | No dedicated run/jump animation |
-| 7 Pedestrians/traffic/animals | Partial | No lane changes, junction priority or roundabout yielding |
-| 8 Buildings/shops/properties | Partial | Interiors are generic rooms, not the building's real shape |
-| 9 Economy/missions/police | Done (simple) | |
-| 10 Nationwide coverage | Partial | 7 prebaked areas, on-demand 1×1 km anywhere mapped; no seamless countrywide driving |
-| 11 Vehicle collection/customisation | Partial | 7 fictional vehicles, paint only; no real makes |
-| 12 Storage/PWA | Partial | Offline caches what has been visited; offline mode not tested |
-| 13 Minimum hardware | **Not verified** | No access to a GT 610 or any GPU |
-| 14 QA/release | Partial | See RELEASE_CHECKLIST.md |
+| 0 Environment / engine | Partial | Three.js + Rapier chosen by reasoning; no engine benchmark was run |
+| 1 Web + graphics foundation | Done | Next.js 16 App Router, PWA manifest, service worker |
+| 2 Asset pipeline | Done (optional) | The game ships **no binary assets**: cars, characters, animals, props and textures are procedural. `npm run assets` can fetch an optional pack and every lookup is guarded |
+| 3 Algerian driving scene | **Strong for geography, partial for visuals** | Roads, lanes, kerbs, crossings, lamps, trees, walls, buildings with roof shapes and shop names come from OSM at metre detail, on real elevation. Shading is stylised, not photoreal (see KNOWN_LIMITATIONS) |
+| 4 Vehicle physics | Done for the model | 19 real vehicles with published specs; 0–100 km/h, braking, ABS, lateral g measured in Node tests. Not validated against instrumented real cars |
+| 5 Weather + surfaces | Done | 10 weather states, wetness build-up, hydroplaning, snow, sand storm |
+| 6 Walkable player | Partial | Walk/run and jump; jump has no animation |
+| 7 Pedestrians / traffic / animals | Partial | Procedural characters, IDM car following, signals. No lane changes, no junction priority, traffic can clip at junctions |
+| 8 Buildings / shops / properties | Partial | Real footprints, heights, roof shapes, shop names from OSM `name`/`shop`/`amenity`; interiors are a generic room, not the building's real layout |
+| 9 Economy / missions / police | Done (simple) | Delivery, transport, taxi, discovery rewards; police attention |
+| 10 Nationwide coverage | Partial, much closer | 71 named places baked into a searchable index, any point in Algeria buildable on demand at 1 / 2 / 4 km² with 10 m or 5 m elevation. Tiles are separate: no seamless countrywide drive yet |
+| 11 Vehicle collection | Partial | 19 real Algeria-market cars and 7 trailers, paint and trailer choice; bodies are procedural, no licensed 3D models or badges |
+| 12 Storage / PWA | Partial | Saves in IndexedDB, settings in localStorage; offline caches visited regions, offline mode untested |
+| 13 Minimum hardware | **Not verified** | No GPU in the development sandbox; the 30 FPS target on i3-2120 + GT 610 is unmeasured |
+| 14 QA / release | Partial | Typecheck, build, 27 unit tests green; browser and e2e flows cannot run in this sandbox (see RELEASE_CHECKLIST.md) |
+
+## What changed in this pass
+
+- **Trailer towing** is now a first-class system: seven trailer classes with their own rigid body, axle suspension, braked/unbraked behaviour, tongue load and tow ratings, ball coupling (`J`), articulation angle, jack-knife warning, trailer missions. A parked trailer now stands on a jockey wheel instead of tipping forward on its drawbar.
+- **Every vehicle is a real car sold in Algeria**, dimensioned from published figures (length, width, height, wheelbase, track, wheel radius, mass, tow rating). Bodies are generated from those numbers; `tests/render.test.ts` asserts the built meshes match the spec.
+- **Metre-detail city generation** from OSM: per-lane widths, sidewalks and kerbs, crossings, street lamps, trees and tree rows, walls/fences/hedges, building footprints with `height`/`building:levels`/`roof:shape`, shop and amenity names, roundabouts, bridges, tunnels, real elevation from Terrarium tiles.
+- **Rendering cost cut**: cars are batched to ~21 draw calls (45 before) at ~3.8k triangles; trailer ~15.
+- **The app builds and runs without PostgreSQL** (memory cache), so `npm run build` and a fresh clone work with no database.

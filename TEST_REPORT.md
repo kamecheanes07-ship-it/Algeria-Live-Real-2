@@ -1,36 +1,26 @@
 # Test report
-## Automated (Node, production simulation code): 18/18 pass
-13 vehicle/weather/terrain tests and 5 economy/police/save tests. Figures: PHYSICS_VALIDATION.md.
-## Browser gameplay (headless Chromium, software rendering), final build
+
+Run: 2026-12-29, Node 22 + `tsx --test`, no browser, no GPU. Command: `npm test` (`tsx --test tests/*.test.ts`).
+
+| Suite | Tests | Result | What it proves |
+|---|---|---|---|
+| `tests/physics.test.ts` | 13 | pass | Static load balance on all 19 cars, 0–100 ordering, braking on dry/wet/gravel/sand/snow, partial wetness, ABS lock-up, cornering g, AWD vs RWD on wet grass, body roll, crosswind, handbrake, reverse, weather build-up, real Algiers region drivability |
+| `tests/trailer.test.ts` | 6 | pass | Coupling distance and towing behaviour, refusal when too far, **a parked trailer stands on its jockey wheel without creeping**, payload and tongue load within rating, reverse jack-knife, every trailer lighter than the heaviest tow rating |
+| `tests/economy.test.ts` | 5 | pass | Purchases, garage repair, fuel, property, save validation, wanted level |
+| `tests/render.test.ts` | 3 | pass | Every real car builds a body at its published dimensions, legacy save ids map to real cars, every trailer builds with the right axle count |
+| **Total** | **27** | **27 pass, 0 fail** | ~7 s wall clock |
+
+Also verified in this pass:
+
+- `npx tsc --noEmit` — no errors.
+- `npm run build` — succeeds (production build; routes `/`, `/api/health`, `/api/regions`, `/api/regions/[id]`, `/manifest.webmanifest`). It builds **without** `DATABASE_URL`.
+- `npx eslint .` — 8 errors + 2 warnings, all pre-existing and unrelated to this work: `react-hooks` ref reads and `setState` in an effect inside `src/components/GameApp.tsx`, plus two warnings in `tests/e2e/*.mjs`. The app runs; the rules are about render purity.
+
+Not run here (no browser in the sandbox): `tests/e2e/probe.mjs`, `gameplay.mjs`, `stats.mjs`, `smoke.mjs`. They need Playwright and Chromium on a real machine:
+
+```bash
+npm run build && npm start &
+PW_DIR=/path/to/playwright node tests/e2e/probe.mjs tests/e2e/gameplay.mjs
 ```
-PASS shop/grocery 
-PASS shop/refusesPoor 
-PASS shop/buyCar 
-PASS shop/paint 
-PASS shop/furnitureBought 
-PASS shop/property 
-PASS shop/placed 
-PASS shop/outfit 
-PASS shop/leftInterior 
-PASS play/enterCar 
-PASS play/mission_delivery 
-PASS play/mission_taxi 
-PASS play/mission_race 
-PASS play/mission_photo 
-PASS play/deliveryPaid 
-PASS play/police 
-PASS play/policeCleared 
-PASS play/population 
-PASS play/childDetected 
-PASS save/persisted-in-IndexedDB 
-PASS api/rejects-outside-Algeria 
-PASS api/on-demand-region {"outside":400,"status":200,"id":"osm_35p190_m0p630","roads":184,"buildings":195}
-PASS region/ghardaia up=1.00 contact=4 surface=asphalt venues=17 people=18
-PASS region/chrea up=0.95 contact=4 surface=snow venues=17 people=7
-```
-The mission, police and child checks set positions programmatically; they are not human play.
-`childDetected` checks the detector; the braking response is not measured by a test.
-## Also observed in screenshots
-Driving view, both cockpits, rain, night, café interior, football, Algiers, Oran, Constantine, Ghardaïa, Chréa.
-## Not tested
-Real GPU performance, audio by ear, keyboard feel, touch, offline/PWA install, save-file import via UI, other browsers, long sessions, Tipaza and Tamanrasset in the browser.
+
+`tests/physics-results.json` is the raw output of the physics suite (0–100 times per car, braking distances, lateral g); it is reproduced in PHYSICS_VALIDATION.md.

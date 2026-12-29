@@ -45,7 +45,7 @@ function accelTime(id: string, target: number, env = flat(), a = assists) {
 function brake(env: VehicleEnv, abs = true) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = DT;
-  const car = new VehicleSim(RAPIER, world, vehicleById("berline"), { x: 0, y: 0, z: 0 }, 0);
+  const car = new VehicleSim(RAPIER, world, vehicleById("logan"), { x: 0, y: 0, z: 0 }, 0);
   for (let i = 0; i < 4000 && car.speed < 27.8; i++) { car.step(DT, { throttle: i > 180 ? 1 : 0, brake: 0, steer: 0, handbrake: false }, flat(), assists); world.step(); }
   const z0 = car.body.translation().z;
   for (let i = 0; i < 3600 && car.speed > 0.5; i++) { car.step(DT, { throttle: 0, brake: 1, steer: 0, handbrake: false }, env, { abs, tcs: true, automatic: false }); world.step(); }
@@ -61,14 +61,15 @@ test("vehicle settles level with all four wheels loaded to its weight", () => {
     assert.ok(car.up().y > 0.999, v.id + " level");
     assert.ok(Math.abs(car.speed) < 0.1, v.id + " stationary");
   }
-  log("Static load", "all 7 vehicles: 4 wheels in contact, total load within 5 % of weight");
+  log("Static load", `${VEHICLES.length} vehicles: 4 wheels in contact, total load within 5 % of weight`);
 });
 
 test("acceleration 0-100 km/h is plausible and ordered by class", () => {
   const t = Object.fromEntries(VEHICLES.map((v) => [v.id, accelTime(v.id, 27.78)]));
   for (const [k, v] of Object.entries(t)) log(`0-100 km/h ${k}`, v.toFixed(1) + " s");
-  assert.ok(t.citadine > 9 && t.citadine < 22, "citadine " + t.citadine);
-  assert.ok(t.concept < t.sport && t.sport < t.berline && t.berline < t.citadine, JSON.stringify(t));
+  // Real-world 0-100 km/h for these cars is roughly 10-18 s.
+  assert.ok(t.sandero > 9 && t.sandero < 22, "sandero " + t.sandero);
+  assert.ok(t.golf < t.sandero && t.sandero < t.logan, JSON.stringify(t));
 });
 
 test("braking: wet and loose surfaces need longer distances than dry asphalt", () => {
@@ -88,7 +89,7 @@ test("wet is not binary: intermediate wetness gives intermediate grip", () => {
 
 test("ABS keeps wheels turning; without it they lock", () => {
   for (const abs of [true, false]) {
-    const { car, run } = setup("berline", flat("asphalt", 1));
+    const { car, run } = setup("logan", flat("asphalt", 1));
     run(8, { throttle: 1 });
     let locked = 0, n = 0;
     run(1.5, { brake: 1 }, { ...assists, abs, automatic: false }, () => { n++; if (Math.abs(car.wheels[0].omega) < 1) locked++; });
@@ -113,7 +114,7 @@ function skidpad(id: string, surface: SurfaceId, wet: number) {
 }
 
 test("cornering: lateral g falls on wet and loose surfaces; steering sign is correct", () => {
-  const dry = skidpad("berline", "asphalt", 0), wet = skidpad("berline", "asphalt", 1), dirt = skidpad("berline", "dirt", 0);
+  const dry = skidpad("logan", "asphalt", 0), wet = skidpad("logan", "asphalt", 1), dirt = skidpad("logan", "dirt", 0);
   log("lateral g dry / wet / dirt", [dry, wet, dirt].map((r) => r.g.toFixed(2)).join(" / "));
   assert.ok(dry.yaw < 0, "positive steer turns right (negative yaw)");
   assert.ok(dry.g > 0.55 && dry.g < 1.2, "dry " + dry.g);
@@ -123,7 +124,7 @@ test("cornering: lateral g falls on wet and loose surfaces; steering sign is cor
 
 test("drivetrains: on wet grass without TCS, AWD launches faster than RWD", () => {
   const env = flat("grass", 1), a = { abs: true, tcs: false, automatic: true };
-  const awd = accelTime("suv", 10, env, a), rwd = accelTime("pickup", 10, env, a);
+  const awd = accelTime("duster", 10, env, a), rwd = accelTime("hilux", 10, env, a);
   log("wet grass 0-36 km/h AWD suv / RWD pickup", `${awd.toFixed(1)} s / ${rwd.toFixed(1)} s`);
   assert.ok(awd < rwd);
 });
@@ -136,14 +137,14 @@ test("heavy SUV rolls more than the low sports sedan", () => {
     run(2.5, { steer: 0.8 }, assists, () => { m = Math.max(m, Math.acos(Math.min(1, car.up().y))); });
     return (m * 180) / Math.PI;
   };
-  const suv = roll("suv"), sport = roll("sport");
+  const suv = roll("duster"), sport = roll("golf");
   log("body roll SUV / sports sedan", `${suv.toFixed(1)}° / ${sport.toFixed(1)}°`);
   assert.ok(suv > sport);
 });
 
 test("crosswind pushes a tall van further than a calm day", () => {
   const drift = (w: number) => {
-    const { car, run } = setup("fourgon", flat("asphalt", 0, { x: w, z: 0 }));
+    const { car, run } = setup("kangoo", flat("asphalt", 0, { x: w, z: 0 }));
     run(14, { throttle: 0.8 });
     return car.body.translation().x;
   };
@@ -153,14 +154,14 @@ test("crosswind pushes a tall van further than a calm day", () => {
 });
 
 test("handbrake locks the rear wheels only", () => {
-  const { car, run } = setup("berline");
+  const { car, run } = setup("logan");
   run(8, { throttle: 1 });
   run(0.5, { handbrake: true });
   assert.ok(Math.abs(car.wheels[2].omega) < 1 && Math.abs(car.wheels[0].omega) > 10);
 });
 
 test("reverse engages from standstill and moves backwards", () => {
-  const { car, run } = setup("berline");
+  const { car, run } = setup("logan");
   run(4, { brake: 1 });
   assert.equal(car.gear, -1);
   assert.ok(car.speed < -1);
@@ -187,7 +188,7 @@ test("real Algiers region: road surfaces resolve and a car stays on the ground",
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = DT;
   const yaw = Math.atan2(s.bx - s.ax, s.bz - s.az);
-  const car = new VehicleSim(RAPIER, world, vehicleById("berline"), { x: s.ax, y: t.height(s.ax, s.az), z: s.az }, yaw);
+  const car = new VehicleSim(RAPIER, world, vehicleById("logan"), { x: s.ax, y: t.height(s.ax, s.az), z: s.az }, yaw);
   for (let i = 0; i < 600; i++) { car.step(DT, { throttle: i > 120 ? 0.3 : 0, brake: 0, steer: 0, handbrake: false }, env, assists); world.step(); }
   const p = car.body.translation();
   assert.ok(Math.abs(p.y - t.height(p.x, p.z) - car.spec.cgHeight) < 0.4, "ride height " + (p.y - t.height(p.x, p.z)));

@@ -1,4 +1,8 @@
-// Prebake representative regions and the national index. Usage: npx tsx scripts/build-regions.ts
+// Prebake representative regions and the national index.
+// Usage:
+//   npx tsx scripts/build-regions.ts                    # the classic seven regions
+//   npx tsx scripts/build-regions.ts --place Batna      # a real place from public/data/places.json
+//   npx tsx scripts/build-regions.ts --place "Bab El Oued" --half 1000 --detail high
 import fs from "node:fs";
 import { buildRegion, type RegionSpec } from "../src/lib/geo/build";
 
@@ -42,7 +46,35 @@ async function national() {
   console.log("national: places", places.length, "roads", roads.length);
 }
 
+function args() {
+  const a = process.argv.slice(2);
+  const get = (k: string) => { const i = a.indexOf("--" + k); return i >= 0 ? a[i + 1] : undefined; };
+  return { place: get("place"), half: Number(get("half") ?? 0) || undefined, detail: get("detail") as "standard" | "high" | undefined };
+}
+
 async function main() {
+  const opts = args();
+  if (opts.place) {
+    const places = JSON.parse(fs.readFileSync("public/data/places.json", "utf8")) as { n: string; lat: number; lon: number; climate: RegionSpec["climate"] }[];
+    const place = places.find((p) => p.n.toLowerCase() === opts.place!.toLowerCase());
+    if (!place) { console.error("Unknown place. Options:", places.map((p) => p.n).join(", ")); process.exit(1); }
+    const id = place.n.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const region = await buildRegion({ id, name: place.n, lat: place.lat, lon: place.lon, half: opts.half ?? 600, climate: place.climate, detail: opts.detail ?? "high" });
+    fs.mkdirSync("public/data/regions", { recursive: true });
+    fs.writeFileSync(`public/data/regions/${id}.json`, JSON.stringify(region));
+    const indexFile = "public/data/regions/index.json";
+    const index = fs.existsSync(indexFile) ? JSON.parse(fs.readFileSync(indexFile, "utf8")) as Record<string, unknown>[] : [];
+    const next = [...index.filter((r) => r.id !== id), {
+      id, name: place.n, lat: place.lat, lon: place.lon, climate: place.climate,
+      roads: region.roads.length, buildings: region.buildings.length,
+    }];
+    fs.writeFileSync(indexFile, JSON.stringify(next));
+    console.log(id, "roads", region.roads.length, "buildings", region.buildings.length,
+      "trees", region.trees?.length ?? 0, "lamps", region.lamps?.length ?? 0,
+      "crossings", region.crossings?.length ?? 0, "walls", region.walls?.length ?? 0,
+      "kB", Math.round(fs.statSync(`public/data/regions/${id}.json`).size / 1024));
+    return;
+  }
   await national();
   const index = [];
   for (const s of SPECS) {

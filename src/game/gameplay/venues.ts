@@ -1,7 +1,8 @@
 // Venue doors on real building footprints, and walkable interiors.
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
-import { model, texture } from "../assets";
+import { assetsPresent, texture, tryModel } from "../assets";
+import { createProp } from "../render/props";
 import { Actor } from "../render/actors";
 import { VehicleView } from "../render/vehicleView";
 import { VEHICLES } from "../sim/vehicleSpecs";
@@ -90,12 +91,12 @@ export class Interior {
     this.half = big ? { x: 9, z: 7 } : { x: 5, z: 4.5 };
     const O = INTERIOR_ORIGIN, { x: hx, z: hz } = this.half;
     this.group.position.set(O.x, O.y, O.z);
-    const floorTex = texture(big ? "concrete_diff" : "pavement_diff", true, 4);
+    const floorTex = assetsPresent ? texture(big ? "concrete_diff" : "pavement_diff", true, 4) : null;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(hx * 2, hz * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.5 }));
     floor.receiveShadow = true;
     this.group.add(floor);
     const colors: Partial<Record<VenueType, number>> = { cafe: 0xd9c3a0, restaurant: 0xc98e6b, house: 0xe8e2d4, apartment: 0xdfe6ea, clothing: 0xd8cbe0, electronics: 0xbfd0e0, garage: 0x9aa0a6, dealership: 0xf0f0ee };
-    const wall = new THREE.MeshStandardMaterial({ color: colors[venue.type] ?? 0xe6ddc8, map: texture("plaster_diff", true, 3), roughness: 0.9 });
+    const wall = new THREE.MeshStandardMaterial({ color: colors[venue.type] ?? 0xe6ddc8, ...(assetsPresent ? { map: texture("plaster_diff", true, 3) } : {}), roughness: 0.9 });
     for (const [w, d, x, z] of [[hx * 2, 0.3, 0, -hz], [hx * 2, 0.3, 0, hz], [0.3, hz * 2, -hx, 0], [0.3, hz * 2, hx, 0]]) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3.4, d), wall);
       m.position.set(x, 1.7, z);
@@ -117,7 +118,8 @@ export class Interior {
   }
 
   private async prop(name: string, x: number, z: number, rot = 0, y = 0, block = true) {
-    const o = (await model("props/" + name)).scene.clone(true);
+    const gltf = await tryModel("props/" + name);
+    const o = gltf ? gltf.scene.clone(true) : createProp(name);
     o.position.set(x, y, z);
     o.rotation.y = rot;
     o.traverse((c) => { if ((c as THREE.Mesh).isMesh) c.castShadow = true; });

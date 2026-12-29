@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { model } from "../assets";
+import { tryModel } from "../assets";
 import type { VehicleSpec } from "../sim/vehicleSpecs";
+import { buildVehicle, type WheelView } from "./vehicleModel";
 
 export interface DashState { kmh: number; rpm: number; maxRpm: number; gear: string; abs: boolean; tcs: boolean; hand: boolean; fuelLow: boolean; engineWarn: boolean; night: number }
 
@@ -20,13 +21,16 @@ export class VehicleView {
   private driverEye: THREE.Vector3 | null = null;
 
   private constructor(readonly spec: VehicleSpec) {
-    this.hasInterior = spec.model === "carConcept";
+    // The procedural bodies model every car's real proportions; none ships a
+    // licensed interior scan, so the cockpit is always procedural.
+    this.hasInterior = false;
     this.root.add(this.bodyGroup);
   }
 
   static async create(spec: VehicleSpec, color: number | null, opts: { detail: number; shadows: boolean; player?: boolean }) {
+    const gltf = await tryModel("vehicles/" + spec.body);
+    if (!gltf) return VehicleView.procedural(spec, color, opts);
     const v = new VehicleView(spec);
-    const gltf = await model("vehicles/" + spec.model);
     const scene = gltf.scene.clone(true);
     const inner = new THREE.Group();
     inner.add(scene);
@@ -101,6 +105,24 @@ export class VehicleView {
       v.driverEye = new THREE.Vector3(c.x, c.y + 0.3, c.z - 0.5);
     }
     if (color !== null) v.setColor(color);
+    if (opts.player) v.buildPlayerExtras();
+    return v;
+  }
+
+  /** Body built from the real dimensions in vehicleSpecs.ts (no downloaded mesh needed). */
+  private static procedural(spec: VehicleSpec, color: number | null, opts: { detail: number; shadows: boolean; player?: boolean }) {
+    const v = new VehicleView(spec);
+    const built = buildVehicle(spec, color, { detail: opts.detail, shadows: opts.shadows });
+    v.bodyGroup.add(built.root);
+    v.wheels = built.wheels.map((w: WheelView) => ({ ...w, rest: new THREE.Vector3() }));
+    v.paint = built.paint;
+    v.lamps = built.lamps;
+    v.steering = built.steering;
+    v.driverEye = built.driverEye;
+    if (color !== null) {
+      const c = color;
+      v.paint.forEach((m) => m.color.set(c));
+    }
     if (opts.player) v.buildPlayerExtras();
     return v;
   }

@@ -2,7 +2,8 @@
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { model } from "../assets";
+import { tryModel } from "../assets";
+import { buildAnimal, buildCharacter, type ProceduralActor } from "./characterModel";
 
 const heights = new Map<string, { h: number; min: number }>();
 
@@ -11,9 +12,20 @@ export class Actor {
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<string, THREE.AnimationAction>();
   private current = "";
+  private procedural: ProceduralActor | null = null;
 
   static async create(path: string, height: number, opts: { colors?: Record<string, number>; shadow?: boolean } = {}) {
-    const gltf = await model(path);
+    const gltf = await tryModel(path);
+    if (!gltf) {
+      // No downloaded pack: build and animate the character in code.
+      const a = new Actor();
+      a.procedural = path.startsWith("animals/")
+        ? buildAnimal(path.split("/").pop() ?? "Cow", height, { shadow: opts.shadow })
+        : buildCharacter(path, height, { shadow: opts.shadow });
+      a.root.add(a.procedural.root);
+      a.play("Idle");
+      return a;
+    }
     const scene = cloneSkinned(gltf.scene) as THREE.Group;
     let info = heights.get(path);
     if (!info) {
@@ -58,6 +70,12 @@ export class Actor {
   }
 
   play(name: string, timeScale = 1) {
+    if (this.procedural) {
+      // Map the clip names used by the game onto the procedural animation set.
+      this.procedural.play(name === "SitDown" ? "Sit" : name, timeScale);
+      this.current = name;
+      return;
+    }
     const next = this.actions.get(name);
     if (!next) return;
     next.timeScale = timeScale;
@@ -68,13 +86,17 @@ export class Actor {
     prev?.fadeOut(0.22);
     this.current = name;
   }
-  has(name: string) { return this.actions.has(name); }
+  has(name: string) { return this.procedural ? true : this.actions.has(name); }
   /** Normalised walk cycle position, used to synchronise footsteps. */
   phase() {
+    if (this.procedural) return this.procedural.phase();
     const a = this.actions.get(this.current);
     return a ? (a.time / a.getClip().duration) % 1 : 0;
   }
-  update(dt: number) { this.mixer?.update(dt); }
+  update(dt: number) {
+    if (this.procedural) { this.procedural.update(dt); return; }
+    this.mixer?.update(dt);
+  }
 }
 
 /** Collapse the per-material skinned primitives into one vertex-coloured mesh (1 draw call per character). */

@@ -8,6 +8,8 @@ Alger Centre, 1280×720, headless Chromium with **software rendering (no GPU)**.
 | Medium | 496 | 451k | 7.3 s |
 | High | 1131 | 2.7M (measured before facade props were thinned) | 13.2 s |
 
+These numbers were measured with the **old** seven-car set and before the vehicle batching pass. The batching pass cut a car from 45 to ~21 draw calls (20 for the Sprinter) and a trailer to ~15, measured in Node by counting meshes, so the real browser numbers should now be lower — they have not been re-measured because this sandbox has no GPU.
+
 Ultra was not measured. JS heap about 54 MB (excludes GPU memory).
 
 **The 30 FPS target on i3-2120 + GT 610 is untested.** To test: choose Low on that PC, then Menu → Run benchmark (15 s; reports average FPS, 95th percentile, draws, GPU name). If it misses, use Very Low.

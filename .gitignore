@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# next.js build output
+.next/
+out/
+build/
+dist/
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts.bak
+
+# env
+.env
+.env.local
+.env*.local
+
+# test / tooling output
+coverage/
+tests/e2e/report/
+tmp/
+*.log
+
+# optional downloaded art pack (see ASSET_LICENSE_AUDIT.md)
+public/assets/
+
+# os
+.DS_Store
+Thumbs.db

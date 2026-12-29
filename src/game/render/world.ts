@@ -1,9 +1,10 @@
 // Chunk-streamed rendering of a Region: terrain, roads, buildings, vegetation, street furniture.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { Region, Road, SurfaceId, Building } from "@/lib/geo/types";
+import type { Region, Road, SurfaceId, Building, TreePoint, Wall as MapWall } from "@/lib/geo/types";
 import { Terrain, ROAD_LIFT, hash2, pointInPoly } from "../sim/terrain";
-import { model, texture } from "../assets";
+import { assetsAvailable, assetsPresent, texture, tryModel } from "../assets";
+import { bakedProp } from "./props";
 import type { Settings } from "../settings";
 
 export const CHUNK = 200;
@@ -155,17 +156,18 @@ export class WorldRender {
   private bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff1c4, emissive: 0xffd58a, emissiveIntensity: 0 });
   water: THREE.Mesh | null = null;
   private lampLights: THREE.PointLight[] = [];
+  private wallMats: Record<MapWall["k"], THREE.MeshStandardMaterial>;
 
   constructor(readonly region: Region, readonly terrain: Terrain, private settings: Settings) {
     const aniso = settings.anisotropy;
     const tex = (n: string, rep = 1) => {
-      if (settings.textures === 0) return null;
+      if (settings.textures === 0 || !assetsPresent) return null;
       const t = texture(n + "_diff", true, rep);
       t.anisotropy = aniso;
       return t;
     };
-    const nor = (n: string, rep = 1) => (settings.textures === 2 ? texture(n + "_nor", false, rep) : null);
-    const rough = (n: string, rep = 1) => (settings.textures === 2 ? texture(n + "_rough", false, rep) : null);
+    const nor = (n: string, rep = 1) => (settings.textures === 2 && assetsPresent ? texture(n + "_nor", false, rep) : null);
+    const rough = (n: string, rep = 1) => (settings.textures === 2 && assetsPresent ? texture(n + "_rough", false, rep) : null);
     const ground = (n: string, color: number, puddles: boolean, offset = 0, fallback = color) => {
       const m = new THREE.MeshStandardMaterial({ map: tex(n), normalMap: nor(n), roughnessMap: rough(n), roughness: 0.95, color: settings.textures ? color : fallback });
       if (offset) { m.polygonOffset = true; m.polygonOffsetFactor = -offset; m.polygonOffsetUnits = -offset; }
@@ -197,6 +199,12 @@ export class WorldRender {
     this.dark = new THREE.MeshStandardMaterial({ color: 0x17161a, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
     this.white = new THREE.MeshStandardMaterial({ color: 0xdedcd5, roughness: 0.6, side: THREE.DoubleSide });
     this.tank = new THREE.MeshStandardMaterial({ color: 0x35546e, roughness: 0.7 });
+    this.wallMats = {
+      wall: new THREE.MeshStandardMaterial({ color: 0xcfc6b6, roughness: 0.92 }),
+      fence: new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.6, metalness: 0.5 }),
+      hedge: new THREE.MeshStandardMaterial({ color: 0x3f6b2a, roughness: 0.95, side: THREE.DoubleSide }),
+      barrier: new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.45, metalness: 0.7 }),
+    };
     this.bucket();
     this.buildSea();
     this.buildSignals();
@@ -209,8 +217,10 @@ export class WorldRender {
   }
 
   async load() {
+    await assetsAvailable();
     const grab = async (name: string) => {
-      const g = await model("props/" + name);
+      const g = await tryModel("props/" + name);
+      if (!g) return bakedProp(name);
       const out: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
       g.scene.updateMatrixWorld(true);
       g.scene.traverse((o) => {
@@ -242,8 +252,8 @@ export class WorldRender {
         const k = this.key((ax + bx) / 2, (az + bz) / 2);
         if (!this.roadBuckets.has(k)) this.roadBuckets.set(k, []);
         this.roadBuckets.get(k)!.push({ road, ax, az, bx, bz, ri });
-        // Street lamps along main roads.
-        if (road.c === "primary" || road.c === "secondary") {
+        // Street lamps along main roads (only when OSM has none for this area).
+        if (!this.region.lamps?.length && (road.c === "primary" || road.c === "secondary")) {
           const len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
           for (let d = 8; d < len; d += 34) {
             const x = ax + dx * d - dz * (road.w / 2 + 0.9), z = az + dz * d + dx * (road.w / 2 + 0.9);
@@ -252,6 +262,9 @@ export class WorldRender {
         }
       }
     });
+    if (this.region.lamps?.length) {
+      for (const l of this.region.lamps) this.lampPositions.push(new THREE.Vector3(l.x, this.terrain.base(l.x, l.z), l.z));
+    }
     for (const b of this.region.buildings) {
       const k = this.key(b.p[0], b.p[1]);
       if (!this.bldBuckets.has(k)) this.bldBuckets.set(k, []);
@@ -262,7 +275,7 @@ export class WorldRender {
   private buildSea() {
     if (this.region.climate !== "coast" || this.region.dem.base !== 0) return;
     const geo = new THREE.PlaneGeometry(6000, 6000, this.settings.water ? 100 : 1, this.settings.water ? 100 : 1).rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x1d6a88, roughness: this.settings.water ? 0.12 : 0.6, metalness: 0.2, normalMap: this.settings.water ? texture("snow_nor", false, 260) : null, normalScale: new THREE.Vector2(0.6, 0.6) });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x1d6a88, roughness: this.settings.water ? 0.12 : 0.6, metalness: 0.2, normalMap: this.settings.water && assetsPresent ? texture("snow_nor", false, 260) : null, normalScale: new THREE.Vector2(0.6, 0.6) });
     this.water = new THREE.Mesh(geo, mat);
     this.water.position.y = 0.15;
     this.group.add(this.water);
@@ -350,15 +363,78 @@ export class WorldRender {
         }
     };
     const lift: Record<Road["c"], number> = { highway: ROAD_LIFT + 0.02, primary: ROAD_LIFT + 0.015, secondary: ROAD_LIFT + 0.01, residential: ROAD_LIFT, service: ROAD_LIFT - 0.01, track: ROAD_LIFT - 0.02, path: ROAD_LIFT - 0.03, steps: ROAD_LIFT - 0.03 };
+    // A vertical ribbon along a line, used for kerb faces and mapped walls.
+    const ribbon = (mat: THREE.Material, ax: number, az: number, bx: number, bz: number, off: number, height: number, baseLift: number, uScale = 4) => {
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 0.2) return;
+      const dx = (bx - ax) / len, dz = (bz - az) / len, n = Math.max(1, Math.ceil(len / 2.5));
+      const m = q(mat), base = m.pos.length / 3;
+      for (let i = 0; i <= n; i++) {
+        const d = (len * i) / n;
+        const x = ax + dx * d - dz * off, z = az + dz * d + dx * off, y = T.base(x, z) + baseLift;
+        m.vert(x, y, z, d / uScale, 0);
+        m.vert(x, y + height, z, d / uScale, height / uScale);
+      }
+      for (let i = 0; i < n; i++) {
+        const a = base + i * 2;
+        m.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    };
+    const urban = this.region.climate !== "desert" && this.region.climate !== "mountain";
     for (const s of this.roadBuckets.get(k) ?? []) {
       const r = s.road, ext = Math.min(1.2, r.w / 5);
       strip(this.mats[r.s]!, s.ax, s.az, s.bx, s.bz, 0, r.w, lift[r.c], r.w > 5 ? 4 : 2, ext);
-      const urban = this.region.climate !== "desert" && this.region.climate !== "mountain";
-      if (urban && (r.c === "primary" || r.c === "secondary" || r.c === "residential"))
-        for (const side of [-1, 1]) strip(this.mats.paving!, s.ax, s.az, s.bx, s.bz, side * (r.w / 2 + 0.6), 1.2, 0.07, 1, 0);
-      if (S.worldDetail > 0 && (r.c === "primary" || r.c === "secondary" || r.c === "highway") && r.s === "asphalt") {
+      // Sidewalks: mapped width when OSM has it, a sensible urban default otherwise.
+      const sw = r.sw ?? (urban && (r.c === "primary" || r.c === "secondary") ? 2.2 : urban && r.c === "residential" ? 1.6 : 0);
+      if (sw > 0) for (const side of [-1, 1]) {
+        const off = side * (r.w / 2 + sw / 2);
+        strip(this.mats.paving!, s.ax, s.az, s.bx, s.bz, off, sw, lift[r.c] + 0.14, 1, 0);
+        ribbon(this.mats.paving!, s.ax, s.az, s.bx, s.bz, side * (r.w / 2), 0.14, lift[r.c] - 0.01, 2.5);
+      }
+      if (S.worldDetail > 0 && r.s === "asphalt" && (r.c === "primary" || r.c === "secondary" || r.c === "highway" || r.c === "residential")) {
         const len = Math.hypot(s.bx - s.ax, s.bz - s.az), dx = (s.bx - s.ax) / len, dz = (s.bz - s.az) / len;
-        for (let d = 2; d + 3 < len; d += 8) strip(this.line, s.ax + dx * d, s.az + dz * d, s.ax + dx * (d + 3), s.az + dz * (d + 3), 0, 0.14, lift[r.c] + 0.012, 1, 0);
+        const y = lift[r.c] + 0.013;
+        // Centre line: solid double for wide arterials, dashes elsewhere.
+        if (r.c === "primary" && (r.lanes ?? 0) >= 4) {
+          for (const o of [-0.16, 0.16]) strip(this.line, s.ax, s.az, s.bx, s.bz, o, 0.12, y, 1, 0);
+        } else if (!r.one) {
+          for (let d = 2; d + 3 < len; d += 9) strip(this.line, s.ax + dx * d, s.az + dz * d, s.ax + dx * (d + 4), s.az + dz * (d + 4), 0, 0.13, y, 1, 0);
+        }
+        // Edge lines and per-lane dividers.
+        if (r.c !== "residential") for (const side of [-1, 1]) strip(this.line, s.ax, s.az, s.bx, s.bz, side * (r.w / 2 - 0.35), 0.1, y, 1, 0);
+        for (let lane = 1; lane < (r.lanes ?? 0) / 2; lane++) {
+          const o = (r.w / 2) * (lane / ((r.lanes ?? 2) / 2));
+          for (const side of [-1, 1]) for (let d = 2; d + 2.5 < len; d += 7) {
+            strip(this.line, s.ax + dx * d, s.az + dz * d, s.ax + dx * (d + 3), s.az + dz * (d + 3), side * o, 0.1, y, 1, 0);
+          }
+        }
+      }
+    }
+    // Zebra crossings from mapped highway=crossing nodes.
+    for (const c of this.region.crossings ?? []) {
+      if (this.key(c.x, c.z) !== k) continue;
+      const dx = Math.sin(c.a), dz = Math.cos(c.a), px = -dz, pz = dx;
+      const bars = Math.max(4, Math.round(c.w / 1.0));
+      for (let i = 0; i < bars; i++) {
+        const o = -c.w / 2 + (i + 0.5) * (c.w / bars);
+        const cx = c.x + px * o, cz = c.z + pz * o;
+        strip(this.line, cx - dx * 1.6, cz - dz * 1.6, cx + dx * 1.6, cz + dz * 1.6, 0, Math.min(0.55, (c.w / bars) * 0.6), ROAD_LIFT + 0.016, 1, 0);
+      }
+    }
+    // Mapped walls, fences and hedges.
+    const wallLists: Record<MapWall["k"], THREE.Matrix4[]> = { wall: [], fence: [], hedge: [], barrier: [] };
+    for (const w of this.region.walls ?? []) {
+      const p = w.p;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3];
+        if (this.key((ax + bx) / 2, (az + bz) / 2) !== k) continue;
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len < 0.4) continue;
+        const y = T.base((ax + bx) / 2, (az + bz) / 2);
+        const m = new THREE.Matrix4().makeRotationY(Math.atan2(bx - ax, bz - az))
+          .multiply(new THREE.Matrix4().makeScale(w.k === "hedge" ? 0.9 : w.k === "fence" ? 0.09 : 0.24, w.h, len));
+        m.setPosition((ax + bx) / 2, y + w.h / 2, (az + bz) / 2);
+        wallLists[w.k].push(m);
       }
     }
     // Speed bumps and potholes are batched into the chunk meshes (one draw call per material).
@@ -454,6 +530,8 @@ export class WorldRender {
     instanced(this.dish, this.white, dishes, false);
     for (const a of this.airGeo) instanced(a.geo, a.mat, airs, false);
     for (const a of this.furnitureGeo) instanced(a.geo, a.mat, tables);
+    const unitBox = new THREE.BoxGeometry(1, 1, 1);
+    for (const kind of ["wall", "fence", "hedge", "barrier"] as const) instanced(unitBox, this.wallMats[kind], wallLists[kind]);
     const lamps = this.lampPositions.filter((p) => this.key(p.x, p.z) === k);
     for (const a of this.lampGeo) instanced(a.geo, a.mat, lamps.map((p) => new THREE.Matrix4().makeRotationY(hash2(p.x, p.z) * 6.3).setPosition(p.x, p.y, p.z)));
     if (this.lampGeo.length) instanced(new THREE.SphereGeometry(0.16, 6, 4), this.bulbMat, lamps.map((p) => new THREE.Matrix4().makeTranslation(p.x, p.y + 3.62, p.z)), false);
@@ -474,6 +552,13 @@ export class WorldRender {
       const kind = cl === "desert" ? 0 : cl === "mountain" ? 2 : hash2(i, cz) < 0.35 ? 0 : hash2(i, cz) < 0.75 ? 1 : 2;
       const sc = 0.7 + hash2(z, x) * 0.6;
       lists[kind].push(new THREE.Matrix4().makeRotationY(hash2(x, z) * 6.3).scale(new THREE.Vector3(sc, sc, sc)).setPosition(x, T.base(x, z) - 0.1, z));
+    }
+    // Mapped trees (OSM natural=tree) replace random scatter near real street trees.
+    const realTrees = (this.region.trees ?? []).filter((t) => this.key(t.x, t.z) === k);
+    const kindIndex = (t: TreePoint) => (t.k === "palm" ? 0 : t.k === "pine" ? 2 : 1);
+    for (const t of realTrees) {
+      const sc = 0.85 + hash2(t.x, t.z) * 0.5;
+      lists[kindIndex(t)].push(new THREE.Matrix4().makeRotationY(hash2(t.z, t.x) * 6.3).scale(new THREE.Vector3(sc, sc, sc)).setPosition(t.x, T.base(t.x, t.z) - 0.1, t.z));
     }
     lists.forEach((l, i) => instanced(this.trees[i].geo, this.trees[i].mat, l));
     return g;

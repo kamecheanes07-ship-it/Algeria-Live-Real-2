@@ -1,3 +1,50 @@
 # Algeria Open World — The Living Algeria
-Browser driving / exploration game. Next.js + Three.js + Rapier, real OpenStreetMap and elevation data, PostgreSQL cache for on-demand regions.
-Start with PROJECT_STATUS.md (what works and what does not) and PROJECT_HANDOFF.md (how to resume).
+
+A browser driving and exploration game set in **real Algeria**, built from OpenStreetMap geometry and real elevation. Streets, kerbs, crosswalks, street lamps, trees, walls, building footprints, roof shapes and shop names come from OSM; the ground is a real DEM. Cars are real models sold in Algeria, dimensioned from the manufacturers' published figures, and you can tow seven kinds of trailer.
+
+Next.js 16 · React 19 · Three.js 0.188 · Rapier 0.21 · TypeScript. **No binary assets are required** — vehicles, characters, animals, props and textures are generated in code, so a bare checkout runs.
+
+## Quick start
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run build && npm start
+```
+
+PostgreSQL is optional. Without `DATABASE_URL` the app builds and runs, and on-demand regions are cached in memory (last 12). With a database the cache holds up to 200 regions (see `scripts/`, `drizzle.config.json`).
+
+## What you can do
+
+- Drive in seven prebaked areas (Alger Centre, Oran front de mer, Constantine, Tipaza, Chréa, Ghardaïa, Tamanrasset) or build **any named place in Algeria** from the menu: 71 ready places, tile sizes 1 / 2 / 4 km², elevation at 10 m or 5 m.
+- Drive 19 real cars — Dacia Sandero Stepway, Logan, Duster 4x4; Renault Clio V, Symbol taxi, Kangoo; Peugeot 208, 301; Citroën C-Elysée; Kia Picanto; Hyundai i10, H-1; Fiat Tipo, Doblò Cargo; VW Golf 8; Chery Tiggo 4 Pro; Toyota Hilux 4x4; Mercedes Sprinter; Iveco Daily 35C14.
+- Hitch and tow a trailer: press **J** next to a coupling. Seven classes (750 kg bagagère up to a 3.5 t tipper, caravan, boat, livestock, car transporter) with braked axles, tongue load, tow ratings, jack-knife warning and a rear-camera style trailer panel.
+- Walk, meet pedestrians and animals, do transport and delivery missions, earn money, get police attention.
+- Weather, day/night, drivable surfaces (asphalt, gravel, sand, snow), ABS/TCS/automatic or manual gearbox.
+
+Keys are listed in the menu (WASD / arrows, Space handbrake, J trailer, C camera, P pause…).
+
+## Data and licensing
+
+- Map, street furniture and place names © OpenStreetMap contributors, **ODbL**. Derived region JSON stays ODbL.
+- Elevation: Terrarium tiles (SRTM and others) on AWS Open Data.
+- Vehicles: real names and published specifications; **3D bodies are generated procedurally** — no manufacturer artwork, badges or licensed scans. Trailers, pedestrians and police events are fictional.
+- No third-party art is vendored in this repository; `npm run assets` can optionally fetch a texture/model pack for a visual upgrade, and every asset lookup is optional.
+
+Attribution is also shown on the game's menu screen.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` / `build` / `start` | Next.js dev / production build / serve |
+| `npm test` | Simulation, economy and render unit tests (Node, no browser) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint (Next config) |
+| `npm run build:regions` | Rebuild the national place index + 7 prebaked region tiles |
+| `npx tsx scripts/build-regions.ts --place Batna --half 1000 --detail high` | Bake one extra place (Batna, 2 km × 2 km, 5 m DEM) into `public/data/regions/` |
+| `npm run build:vehicles` | Regenerate `VEHICLE_DATABASE.json` from the specs |
+
+## Documentation
+
+Start with **PROJECT_STATUS.md** (what works, what does not), then **KNOWN_LIMITATIONS.md**. Resuming development: **PROJECT_HANDOFF.md**. Design notes: ARCHITECTURE, PHYSICS_DESIGN, NPC_SIMULATION, WEATHER_SYSTEM, GRAPHICS_BENCHMARKS, GEOGRAPHIC_DATA_SOURCES, ASSET_LICENSE_AUDIT, TEST_REPORT, RELEASE_CHECKLIST.

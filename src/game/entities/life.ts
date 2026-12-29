@@ -1,7 +1,8 @@
 // Pedestrians, families, social groups, children's play and animals, with distance-based simulation.
 import * as THREE from "three";
 import { Actor, proceduralAnimal } from "../render/actors";
-import { model } from "../assets";
+import { tryModel } from "../assets";
+import { createProp } from "../render/props";
 import { RoadGraph, type Edge } from "../sim/roadGraph";
 import { Terrain, pointInPoly } from "../sim/terrain";
 import type { Settings } from "../settings";
@@ -130,7 +131,8 @@ export class Life {
         this.players.push(c);
         this.add(c);
       }
-      const ball = (await model("props/football")).scene.clone(true);
+      const fb = await tryModel("props/football");
+      const ball = fb ? fb.scene.clone(true) : createProp("football");
       this.ball = ball;
       this.scene.add(ball);
     }
