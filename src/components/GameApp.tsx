@@ -7,6 +7,7 @@ import { listProfiles, saveProfile, deleteProfile, newProfile, parseProfile, sto
 import { allowedWeather, WEATHER } from "@/game/sim/weather";
 import { TRAILERS } from "@/game/sim/trailer";
 import SettingsPanel from "./SettingsPanel";
+import { BUILD } from "@/game/version";
 import NationalMap from "./NationalMap";
 
 interface RegionInfo { id: string; name: string; lat: number; lon: number; climate?: string; roads?: number; buildings?: number; dynamic?: boolean }
@@ -68,7 +69,18 @@ export default function GameApp() {
       setPlaces(Array.isArray(realPlaces) ? realPlaces : []);
       setRegions([...(Array.isArray(baked) ? baked : []), ...(Array.isArray(dynamic) ? dynamic : []).map((x) => ({ ...x, dynamic: true }))]);
     }).catch(() => setError("Could not load the region list"));
-    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") navigator.serviceWorker.register("/sw.js").catch(() => {});
+    if ("serviceWorker" in navigator) {
+      if (process.env.NODE_ENV === "production") navigator.serviceWorker.register("/sw.js").catch(() => {});
+      else {
+        // A service worker registered by an earlier production session keeps
+        // serving cache-first JS and hides every code change: remove it in dev.
+        void navigator.serviceWorker.getRegistrations()
+          .then((rs) => Promise.all(rs.map((r) => r.unregister())))
+          .then(() => caches?.keys?.())
+          .then((keys) => Promise.all((keys ?? []).map((k) => caches.delete(k))))
+          .catch(() => {});
+      }
+    }
     return () => game.current?.dispose();
   }, [refresh]);
 
@@ -241,7 +253,7 @@ export default function GameApp() {
                   {tab === "settings" && <SettingsPanel value={settings} onChange={changeSettings} />}
                   {tab === "help" && <dl className="grid gap-1 text-sm sm:grid-cols-2">{CONTROLS.map(([k, v]) => <div key={k} className="flex gap-2"><dt className="min-w-32 font-mono text-emerald-300">{k}</dt><dd>{v}</dd></div>)}</dl>}
                 </div>
-                <p className="mt-4 text-[11px] text-slate-400">Map, street furniture and place names © OpenStreetMap contributors (ODbL). Elevation: Terrarium tiles (SRTM and others, AWS Open Data). Vehicles are real models sold in Algeria, built procedurally from their published dimensions — no manufacturer badges or licensed 3D scans are used. Trailers, people and police events are fictional.</p>
+                <p className="mt-4 text-[11px] text-slate-400">Map, street furniture and place names © OpenStreetMap contributors (ODbL). Elevation: Terrarium tiles (SRTM and others, AWS Open Data). Vehicles are real models sold in Algeria, built procedurally from their published dimensions — no manufacturer badges or licensed 3D scans are used. Trailers, people and police events are fictional. · build {BUILD}</p>
               </>
             )}
           </div>
