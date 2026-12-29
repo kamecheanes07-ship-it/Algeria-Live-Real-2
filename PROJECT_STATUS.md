@@ -2,7 +2,9 @@
 
 **Playable early release, not the finished product in the directive.** "Partial" means the code exists and runs but the milestone's scope is not met.
 
-Last verified: 2026-12-29 — `npm run typecheck` clean, `npm run build` succeeds, `npm test` **37/37 pass** (physics 13, trailer 6, economy 5, render 8, facade 5 — see TEST_REPORT.md).
+Last verified: 2026-12-29 — `npm run typecheck` clean, `npm run build` succeeds, `npm test` **44/44 pass** (physics 13, trailer 6, economy 5, render 9, facade 5, offline OSM import 6 — see TEST_REPORT.md and PHYSICS_TEST_REPORT.md).
+
+New in build `2026-12-29f`: the national tier is now built from **real data** (Natural Earth: 48 wilaya boundaries, 51 towns with populations, 97-place menu), the fake national road layer is gone, and an **offline OSM import pipeline** (`scripts/fetch-osm.mjs` + `scripts/import-pbf.ts`, 6 tests against a synthetic PBF) can bake the whole country from one `.osm.pbf` on your machine. Hardware-aware preset defaults were added. Coverage numbers: GEOGRAPHIC_COVERAGE.md; sources and reachability: DATA_SOURCE_REGISTER.md; registers: ASSET_MANIFEST.csv, VEHICLE_REGISTER.csv, LANDMARK_REGISTER.csv; honest numbers: PERFORMANCE_REPORT.md; what is next: NEXT_STEPS.md.
 
 | Milestone | State | Notes |
 |---|---|---|
@@ -14,9 +16,9 @@ Last verified: 2026-12-29 — `npm run typecheck` clean, `npm run build` succeed
 | 5 Weather + surfaces | Done | 10 weather states, wetness build-up, hydroplaning, snow, sand storm |
 | 6 Walkable player | Partial | Walk/run and jump; jump has no animation |
 | 7 Pedestrians / traffic / animals | Partial | Procedural characters, IDM car following, signals. No lane changes, no junction priority, traffic can clip at junctions |
-| 8 Buildings / shops / properties | Partial | Real footprints and heights from OSM, facades generated with recessed windows, cornices, parapets, balconies, shopfronts, roof tanks and dishes; interiors are a generic room, not the building's real layout |
+| 8 Buildings / shops / properties | Partial | Real footprints; **94 % of shipped building heights are estimates** (`hEst: true`), facades generated with recessed windows, cornices, parapets, balconies, shopfronts, roof tanks and dishes; interiors are a generic room, not the building's real layout |
 | 9 Economy / missions / police | Done (simple) | Delivery, transport, taxi, discovery rewards; police attention |
-| 10 Nationwide coverage | Partial, much closer | 71 named places baked into a searchable index, any point in Algeria buildable on demand at 1 / 2 / 4 km² with 10 m or 5 m elevation. Tiles are separate: no seamless countrywide drive yet |
+| 10 Nationwide coverage | Partial, much closer | National tier is real: outline + **48 wilaya boundaries** + 51 towns (Natural Earth, public domain) and a 97-place searchable index. 7 real baked regions (1,640 road segments, 4,409 real footprints). Offline PBF import lets any of Algeria's towns be baked at any size, but that pass has **not been run here** (the mirror is unreachable from this sandbox). Tiles remain separate: no seamless countrywide drive yet |
 | 11 Vehicle collection | Partial | 19 real Algeria-market cars and 7 trailers, paint and trailer choice; bodies are procedural, no licensed 3D models or badges |
 | 12 Storage / PWA | Partial | Saves in IndexedDB, settings in localStorage; offline caches visited regions, offline mode untested |
 | 13 Minimum hardware | **Not verified** | No GPU in the development sandbox; the 30 FPS target on i3-2120 + GT 610 is unmeasured |

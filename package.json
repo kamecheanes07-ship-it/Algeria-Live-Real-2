@@ -2,15 +2,18 @@
   "name": "nextjs-postgresql-template",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
     "assets": "node scripts/fetch-assets.mjs",
+    "build": "next build",
+    "build:national": "node scripts/build-national-base.mjs",
+    "build:regions": "tsx scripts/build-regions.ts",
     "build:vehicles": "tsx scripts/build-vehicle-db.ts",
-    "build:regions": "tsx scripts/build-regions.ts"
+    "dev": "next dev",
+    "fetch:osm": "node scripts/fetch-osm.mjs",
+    "import:pbf": "tsx scripts/import-pbf.ts",
+    "lint": "eslint .",
+    "start": "next start",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
@@ -24,6 +27,7 @@
     "fbx2gltf": "^0.9.7-p1",
     "meshoptimizer": "^1.3.0",
     "next": "16.4.6",
+    "osm-pbf-parser": "^2.3.0",
     "pg": "8.20.0",
     "pngjs": "^7.0.0",
     "react": "19.2.6",
@@ -41,6 +45,7 @@
     "drizzle-kit": "0.31.10",
     "eslint": "9.39.4",
     "eslint-config-next": "16.4.6",
+    "pbf": "^3.3.0",
     "postcss": "8.5.23",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3"

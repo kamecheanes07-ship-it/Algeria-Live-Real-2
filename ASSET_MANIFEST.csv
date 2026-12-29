@@ -1,0 +1,33 @@
+path,kind,bytes,generator,source,license,attribution_in_file,notes
+public/data/algeria.json,national outline + 48 wilayas + 51 towns,75971,scripts/build-national-base.mjs,Natural Earth 1:10m,public domain,yes,road layer deliberately empty
+public/data/places.json,searchable place list,12155,curated + scripts/build-national-base.mjs,curated + Natural Earth,MIT + public domain,no,97 entries
+public/data/regions/algiers.json,"baked region (roads, footprints, areas, POIs, DEM)",285392,scripts/build-regions.ts or scripts/import-pbf.ts,OpenStreetMap + Terrarium DEM,ODbL 1.0,yes,
+public/data/regions/chrea.json,"baked region (roads, footprints, areas, POIs, DEM)",119808,scripts/build-regions.ts or scripts/import-pbf.ts,OpenStreetMap + Terrarium DEM,ODbL 1.0,yes,
+public/data/regions/constantine.json,"baked region (roads, footprints, areas, POIs, DEM)",175213,scripts/build-regions.ts or scripts/import-pbf.ts,OpenStreetMap + Terrarium DEM,ODbL 1.0,yes,
+public/data/regions/ghardaia.json,"baked region (roads, footprints, areas, POIs, DEM)",209981,scripts/build-regions.ts or scripts/import-pbf.ts,OpenStreetMap + Terrarium DEM,ODbL 1.0,yes,
+public/data/regions/index.json,region index,803,scripts/import-pbf.ts,derived from baked regions,ODbL 1.0,n/a,menu listing
+public/data/regions/oran.json,"baked region (roads, footprints, areas, POIs, DEM)",103768,scripts/build-regions.ts or scripts/import-pbf.ts,OpenStreetMap + Terrarium DEM,ODbL 1.0,yes,
+public/data/regions/tamanrasset.json,"baked region (roads, footprints, areas, POIs, DEM)",82139,scripts/build-regions.ts or scripts/import-pbf.ts,OpenStreetMap + Terrarium DEM,ODbL 1.0,yes,
+public/data/regions/tipaza.json,"baked region (roads, footprints, areas, POIs, DEM)",197660,scripts/build-regions.ts or scripts/import-pbf.ts,OpenStreetMap + Terrarium DEM,ODbL 1.0,yes,
+public/sw.js,service worker,1703,hand-written,—,MIT,n/a,cache aow-v2
+public/icon.svg,app icon,266,hand-written,—,MIT,n/a,
+src/game/render/actors.ts,renderer source,8270,hand-written,—,MIT,n/a,generates geometry at runtime
+src/game/render/aoPass.ts,renderer source,2529,hand-written,—,MIT,n/a,generates geometry at runtime
+src/game/render/canvasTex.ts,renderer source,1461,hand-written,—,MIT,n/a,generates geometry at runtime
+src/game/render/characterModel.ts,renderer source,11155,hand-written,—,MIT,n/a,generates geometry at runtime
+src/game/render/environment.ts,renderer source,14113,hand-written,—,MIT,n/a,generates geometry at runtime
+src/game/render/facade.ts,renderer source,11753,hand-written,—,MIT,n/a,generates geometry at runtime
+src/game/render/props.ts,renderer source,5835,hand-written,—,MIT,n/a,generates geometry at runtime
+src/game/render/trailerView.ts,renderer source,1520,hand-written,—,MIT,n/a,generates geometry at runtime
+src/game/render/vehicleModel.ts,renderer source,33547,hand-written,—,MIT,n/a,generates geometry at runtime
+src/game/render/vehicleView.ts,renderer source,11919,hand-written,—,MIT,n/a,generates geometry at runtime
+src/game/render/world.ts,renderer source,40355,hand-written,—,MIT,n/a,generates geometry at runtime
+src/lib/geo/pbf.ts,source / generator,9429,hand-written,—,MIT,n/a,
+src/lib/geo/build.ts,source / generator,17563,hand-written,—,MIT,n/a,
+src/lib/geo/simplify.ts,source / generator,1835,hand-written,—,MIT,n/a,
+scripts/import-pbf.ts,source / generator,8508,hand-written,—,MIT,n/a,
+scripts/fetch-osm.mjs,source / generator,4828,hand-written,—,MIT,n/a,
+scripts/build-national-base.mjs,source / generator,5789,hand-written,—,MIT,n/a,
+scripts/build-registers.ts,source / generator,8799,hand-written,—,MIT,n/a,
+tests/pbfFixture.ts,source / generator,4100,hand-written,—,MIT,n/a,
+tests/pbf.test.ts,source / generator,6366,hand-written,—,MIT,n/a,

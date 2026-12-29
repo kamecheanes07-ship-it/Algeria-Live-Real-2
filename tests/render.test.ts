@@ -160,3 +160,34 @@ test("a real chunk gets balconies, awnings and signs, and every tinted vertex ha
   assert.ok(instancedCount >= 4, `expected instanced detail (balconies, awnings, signs), got ${instancedCount}`);
   world.destroy();
 });
+
+test("preset recommendation errs low on weak GPUs and never returns custom", async () => {
+  const { recommendPreset } = await import("../src/game/settings");
+  const g = globalThis as unknown as Record<string, unknown>;
+  const setGlobal = (name: string, value: unknown) => Object.defineProperty(g, name, { value, configurable: true, writable: true });
+  const hadNav = "navigator" in g, hadDoc = "document" in g;
+  const beforeNav = g.navigator, beforeDoc = g.document;
+  const detect = (renderer: string, cores: number) => {
+    setGlobal("document", {
+      createElement: () => ({
+        getContext: () => ({
+          getExtension: (name: string) =>
+            name === "WEBGL_debug_renderer_info" ? { UNMASKED_RENDERER_WEBGL: 1 } : name === "WEBGL_lose_context" ? { loseContext() {} } : null,
+          getParameter: () => renderer,
+        }),
+      }),
+    });
+    setGlobal("navigator", { hardwareConcurrency: cores });
+    return recommendPreset();
+  };
+  try {
+    assert.equal(detect("GeForce GT 610/PCIe/SSE2", 4), "veryLow", "the directive's target GPU gets the lowest preset");
+    assert.equal(detect("ANGLE (NVIDIA GeForce RTX 4070)", 16), "high");
+    assert.equal(detect("Mesa/X.org llvmpipe (LLVM 15.0.7, 256 bits)", 8), "veryLow", "software rendering must not get a heavy preset");
+    assert.equal(detect("Something Unknown", 2), "veryLow");
+    assert.equal(detect("Something Unknown", 16), "medium");
+  } finally {
+    if (hadNav) setGlobal("navigator", beforeNav); else delete g.navigator;
+    if (hadDoc) setGlobal("document", beforeDoc); else delete g.document;
+  }
+});

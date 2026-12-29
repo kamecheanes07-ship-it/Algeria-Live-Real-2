@@ -2,7 +2,22 @@
 
 ## State
 
-Green: `npm run typecheck`, `npm run build` (no database needed), `npm test` (37/37). Browser and e2e flows were **not** run — this sandbox has no Chromium or Playwright. See TEST_REPORT.md and KNOWN_LIMITATIONS.md before claiming anything is finished.
+Green: `npm run typecheck`, `npm run build` (no database needed), `npm test` (**44/44**). Browser and e2e flows were **not** run — this sandbox has no Chromium or Playwright. See TEST_REPORT.md and KNOWN_LIMITATIONS.md before claiming anything is finished.
+
+## The one thing to do next
+
+National coverage exists as a **pipeline**, not as data: this sandbox cannot reach
+`download.geofabrik.de` (measured HTTP 000). On a normal connection run
+
+```bash
+node scripts/fetch-osm.mjs --yes                                   # ~400 MB, MD5-verified
+npm run import:pbf -- --file data/osm/algeria-latest.osm.pbf --places
+npm run import:pbf -- --file data/osm/algeria-latest.osm.pbf --roads
+npm run import:pbf -- --file data/osm/algeria-latest.osm.pbf --around 35.5559,6.1741 --half 1500 --id batna --name Batna --dem
+```
+
+and paste the printed counts into GEOGRAPHIC_COVERAGE.md. Full order of work,
+including licences that need a decision, is in NEXT_STEPS.md.
 
 ## Common commands
 

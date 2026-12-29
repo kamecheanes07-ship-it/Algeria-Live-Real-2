@@ -27,6 +27,7 @@ Keys are listed in the menu (WASD / arrows, Space handbrake, J trailer, C camera
 ## Data and licensing
 
 - Map, street furniture and place names © OpenStreetMap contributors, **ODbL**. Derived region JSON stays ODbL.
+- National outline, wilaya boundaries and town populations: **Natural Earth 1:10m (public domain)** — `public/data/algeria.json`.
 - Elevation: Terrarium tiles (SRTM and others) on AWS Open Data.
 - Vehicles: real names and published specifications; **3D bodies are generated procedurally** — no manufacturer artwork, badges or licensed scans. Trailers, pedestrians and police events are fictional.
 - No third-party art is vendored in this repository; `npm run assets` can optionally fetch a texture/model pack for a visual upgrade, and every asset lookup is optional.
@@ -44,7 +45,19 @@ Attribution is also shown on the game's menu screen.
 | `npm run build:regions` | Rebuild the national place index + 7 prebaked region tiles |
 | `npx tsx scripts/build-regions.ts --place Batna --half 1000 --detail high` | Bake one extra place (Batna, 2 km × 2 km, 5 m DEM) into `public/data/regions/` |
 | `npm run build:vehicles` | Regenerate `VEHICLE_DATABASE.json` from the specs |
+| `npm run build:national` | Rebuild `public/data/algeria.json` from Natural Earth 1:10m (outline, 48 wilayas, 51 towns) |
+| `node scripts/fetch-osm.mjs` | Show the disk budget for a real OSM extract, then download it with `--yes` and verify MD5 |
+| `npm run import:pbf -- --file <pbf> --places` | National place index: every settlement in the extract with real populations |
+| `npm run import:pbf -- --file <pbf> --roads` | National road skeleton for the map |
+| `npm run import:pbf -- --file <pbf> --around 36.75,3.06 --half 1500 --id algiers --dem` | Bake a region offline from the extract (any city, any size) |
+| `npm run build:registers` | Regenerate `ASSET_MANIFEST.csv`, `VEHICLE_REGISTER.csv`, `LANDMARK_REGISTER.csv` |
 
 ## Documentation
 
-Start with **PROJECT_STATUS.md** (what works, what does not), then **KNOWN_LIMITATIONS.md**. Resuming development: **PROJECT_HANDOFF.md**. Design notes: ARCHITECTURE, PHYSICS_DESIGN, NPC_SIMULATION, WEATHER_SYSTEM, GRAPHICS_BENCHMARKS, GEOGRAPHIC_DATA_SOURCES, ASSET_LICENSE_AUDIT, TEST_REPORT, RELEASE_CHECKLIST.
+Start with **PROJECT_STATUS.md** (what works, what does not), then **KNOWN_LIMITATIONS.md**.
+Coverage and sources: **GEOGRAPHIC_COVERAGE.md**, **DATA_SOURCE_REGISTER.md**, **LICENSE_REGISTER.md**,
+**ASSET_MANIFEST.csv**, **VEHICLE_REGISTER.csv**, **LANDMARK_REGISTER.csv**.
+Evidence: **PHYSICS_TEST_REPORT.md**, **PERFORMANCE_REPORT.md**, **TEST_REPORT.md**.
+Next work: **NEXT_STEPS.md**. Resuming development: **PROJECT_HANDOFF.md**.
+Design notes: ARCHITECTURE, PHYSICS_DESIGN, NPC_SIMULATION, WEATHER_SYSTEM,
+GRAPHICS_BENCHMARKS, GEOGRAPHIC_DATA_SOURCES, ASSET_LICENSE_AUDIT, RELEASE_CHECKLIST.

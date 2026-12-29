@@ -14,7 +14,7 @@ const OVERPASS = [
 ];
 const UA = "algeria-open-world/0.2 (educational game)";
 
-interface OsmEl {
+export interface OsmEl {
   type: "node" | "way";
   lat?: number;
   lon?: number;
@@ -57,7 +57,7 @@ async function overpass(query: string): Promise<OsmEl[]> {
 
 const M_PER_DEG = 111320;
 
-async function elevation(lat: number, lon: number, half: number, step: number) {
+export async function elevation(lat: number, lon: number, half: number, step: number) {
   const zoom = 14;
   const cache = new Map<string, Promise<PNG>>();
   const tile = (x: number, y: number) => {
@@ -229,6 +229,16 @@ export async function buildRegion(spec: RegionSpec): Promise<Region> {
   const step = spec.detail === "high" ? 5 : 10;
   const [els, dem] = await Promise.all([data, elevation(lat, lon, half, step)]);
 
+  return assembleRegion(els, spec, dem);
+}
+
+/**
+ * Turn raw OSM elements into a Region. Shared by the Overpass builder (live) and the
+ * PBF importer (national / offline), so both produce exactly the same schema.
+ */
+export function assembleRegion(els: OsmEl[], spec: RegionSpec, dem: Region["dem"]): Region {
+  const { lat, lon, half } = spec;
+  const cos = Math.cos((lat * Math.PI) / 180);
   const xz = (la: number, lo: number): [number, number] => [
     Math.round((lo - lon) * M_PER_DEG * cos * 10) / 10,
     Math.round(-(la - lat) * M_PER_DEG * 10) / 10,

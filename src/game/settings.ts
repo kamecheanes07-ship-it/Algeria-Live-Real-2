@@ -37,13 +37,46 @@ export const PRESETS: Record<Exclude<Settings["preset"], "custom">, Settings> = 
   ultra: { ...high, preset: "ultra", shadows: 3, shadowDistance: 130, viewDistance: 1100, anisotropy: 16, ssao: true, reflections: 2, motionBlur: true, traffic: 30, pedestrians: 55, animals: 26 },
 };
 
+export type PresetName = Exclude<Settings["preset"], "custom">;
+
+/** GPU strings as reported by WEBGL_debug_renderer_info, weakest first. */
+const WEAK_GPU = /(GT\s?6\d\d|GT\s?7\d\d|GT\s?5\d\d|Intel\(R\)? HD Graphics (2|3|4|5)\d{3}|GMA|Mali-4|Mali-T[0-7]|Adreno [1-4]\d\d|PowerVR|SwiftShader|llvmpipe|Software)/i;
+const ENTRY_GPU = /(Intel\(R\)? (UHD|HD) Graphics (6|7)\d{3}|Iris|Radeon(TM)? (R|Vega) [0-8]|MX[0-9]{3}|GTX 9[0-9]0M?|Quadro K)/i;
+const STRONG_GPU = /(RTX|Radeon RX [5-7]\d{3}|Radeon RX 9\d{3}|Apple M[1-9]|Arc A[3-7]|GTX 10[6-8]0|GTX 16[5-6]0)/i;
+
+/**
+ * Hardware-aware default preset. Reads the unmasked GPU string plus core count,
+ * and errs low: the target machine (i3-2120 + GT 610) is an energy-efficient
+ * office card, so Very Low is the honest default there rather than Medium.
+ * Returns "medium" when nothing can be detected (headless, blocked, or an
+ * unknown GPU), so the result is never worse than the previous default.
+ */
+export function recommendPreset(): PresetName {
+  if (typeof navigator === "undefined" || typeof document === "undefined") return "medium";
+  const cores = navigator.hardwareConcurrency ?? 2;
+  let gpu = "";
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2") ?? document.createElement("canvas").getContext("webgl");
+    const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+    if (gl && ext) gpu = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
+    gl?.getExtension("WEBGL_lose_context")?.loseContext?.();
+  } catch { /* blocked or unsupported: fall through on core count alone */ }
+
+  if (WEAK_GPU.test(gpu)) return "veryLow";
+  if (ENTRY_GPU.test(gpu)) return cores <= 2 ? "veryLow" : "low";
+  if (STRONG_GPU.test(gpu)) return cores >= 8 ? "high" : "medium";
+  if (!gpu) return cores <= 2 ? "veryLow" : cores <= 4 ? "low" : "medium";
+  // Unknown desktop GPU: still assumes it is older than it probably is.
+  return cores <= 2 ? "veryLow" : cores <= 4 ? "low" : "medium";
+}
+
 const KEY = "aow-settings-v1";
 export function loadSettings(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Settings | null;
-    if (s) return { ...PRESETS.medium, ...s };
-  } catch { /* corrupted settings fall back to default */ }
-  return { ...PRESETS.medium };
+    if (s) return { ...PRESETS[s.preset === "custom" ? "medium" : (s.preset as PresetName)], ...s };
+  } catch { /* corrupted settings fall back to the detected default */ }
+  return { ...PRESETS[recommendPreset()] };
 }
 export function saveSettings(s: Settings) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }

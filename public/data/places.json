@@ -566,5 +566,213 @@
   "lon": 9.484,
   "climate": "desert",
   "kind": "town"
+ },
+ {
+  "n": "Algiers",
+  "w": "Alger · Natural Earth",
+  "kind": "city",
+  "lat": 36.76501,
+  "lon": 3.04861,
+  "pop": 3354000
+ },
+ {
+  "n": "Oran",
+  "w": "Oran · Natural Earth",
+  "kind": "city",
+  "lat": 35.71195,
+  "lon": -0.62192,
+  "pop": 798000
+ },
+ {
+  "n": "Chlef",
+  "w": "Chlef · Natural Earth",
+  "kind": "city",
+  "lat": 36.17041,
+  "lon": 1.31996,
+  "pop": 449167
+ },
+ {
+  "n": "Arak",
+  "w": "Tamanghasset · Natural Earth",
+  "kind": "city",
+  "lat": 25.27999,
+  "lon": 3.74999,
+  "pop": 423251
+ },
+ {
+  "n": "Tlimcen",
+  "w": "Tlemcen · Natural Earth",
+  "kind": "city",
+  "lat": 34.89041,
+  "lon": -1.32001,
+  "pop": 229777
+ },
+ {
+  "n": "Sidi bel Abbes",
+  "w": "Sidi Bel Abbès · Natural Earth",
+  "kind": "city",
+  "lat": 35.19034,
+  "lon": -0.63997,
+  "pop": 208604
+ },
+ {
+  "n": "Tiarat",
+  "w": "Tiaret · Natural Earth",
+  "kind": "city",
+  "lat": 35.38044,
+  "lon": 1.31996,
+  "pop": 184195
+ },
+ {
+  "n": "Tizi-Ouzou",
+  "w": "Tizi Ouzou · Natural Earth",
+  "kind": "city",
+  "lat": 36.71171,
+  "lon": 4.04614,
+  "pop": 144000
+ },
+ {
+  "n": "Saïda",
+  "w": "Saïda · Natural Earth",
+  "kind": "city",
+  "lat": 34.84039,
+  "lon": 0.14003,
+  "pop": 142213
+ },
+ {
+  "n": "Bordj Bou Arréridj",
+  "w": "Bordj Bou Arreridj · Natural Earth",
+  "kind": "city",
+  "lat": 36.07771,
+  "lon": 4.76466,
+  "pop": 140000
+ },
+ {
+  "n": "Ghardaia",
+  "w": "Ghardaaa · Natural Earth",
+  "kind": "city",
+  "lat": 32.48999,
+  "lon": 3.67,
+  "pop": 125480
+ },
+ {
+  "n": "Bouïra",
+  "w": "Bouira · Natural Earth",
+  "kind": "city",
+  "lat": 36.38048,
+  "lon": 3.90001,
+  "pop": 110144
+ },
+ {
+  "n": "Oum el Bouaghi",
+  "w": "Oum el Bouaghi · Natural Earth",
+  "kind": "city",
+  "lat": 35.85,
+  "lon": 7.15,
+  "pop": 100821
+ },
+ {
+  "n": "El Bayadh",
+  "w": "El Bayadh · Natural Earth",
+  "kind": "city",
+  "lat": 33.69036,
+  "lon": 1.00995,
+  "pop": 67413
+ },
+ {
+  "n": "Sefra",
+  "w": "Naâma · Natural Earth",
+  "kind": "city",
+  "lat": 32.76042,
+  "lon": -0.57995,
+  "pop": 63420
+ },
+ {
+  "n": "Timimoun",
+  "w": "Adrar · Natural Earth",
+  "kind": "city",
+  "lat": 29.23652,
+  "lon": 0.27,
+  "pop": 49237
+ },
+ {
+  "n": "I-n-Salah",
+  "w": "Tamanghasset · Natural Earth",
+  "kind": "city",
+  "lat": 27.21665,
+  "lon": 2.46661,
+  "pop": 49223
+ },
+ {
+  "n": "Reggane",
+  "w": "Adrar · Natural Earth",
+  "kind": "city",
+  "lat": 26.69998,
+  "lon": 0.16665,
+  "pop": 32974
+ },
+ {
+  "n": "El Goléa",
+  "w": "Ghardaaa · Natural Earth",
+  "kind": "city",
+  "lat": 30.56662,
+  "lon": 2.88333,
+  "pop": 32049
+ },
+ {
+  "n": "Tindouf",
+  "w": "Tindouf · Natural Earth",
+  "kind": "city",
+  "lat": 27.67419,
+  "lon": -8.14778,
+  "pop": 18270
+ },
+ {
+  "n": "Hassi Messaoud",
+  "w": "Ouargla · Natural Earth",
+  "kind": "city",
+  "lat": 31.70234,
+  "lon": 6.05445,
+  "pop": 18124
+ },
+ {
+  "n": "Abadla",
+  "w": "BZchar · Natural Earth",
+  "kind": "city",
+  "lat": 31.01709,
+  "lon": -2.73331,
+  "pop": 14364
+ },
+ {
+  "n": "Illizi",
+  "w": "Illizi · Natural Earth",
+  "kind": "city",
+  "lat": 26.48336,
+  "lon": 8.4666,
+  "pop": 7957
+ },
+ {
+  "n": "Béni Ounif",
+  "w": "BZchar · Natural Earth",
+  "kind": "city",
+  "lat": 32.04927,
+  "lon": -1.25138,
+  "pop": 5628
+ },
+ {
+  "n": "In Amguel",
+  "w": "Tamanghasset · Natural Earth",
+  "kind": "city",
+  "lat": 23.69394,
+  "lon": 5.16474,
+  "pop": 3030
+ },
+ {
+  "n": "I-n-Amenas",
+  "w": "Illizi · Natural Earth",
+  "kind": "city",
+  "lat": 28.05034,
+  "lon": 9.55,
+  "pop": 216
  }
 ]
