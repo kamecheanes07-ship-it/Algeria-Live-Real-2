@@ -40,7 +40,15 @@ function swaying(m: THREE.MeshStandardMaterial) {
   return m;
 }
 
-function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
+function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.Texture {
+  // Node (unit tests) has no 2D canvas: a neutral pixel stands in for the facade
+  // so the world can still be built and streamed headlessly.
+  if (typeof document === "undefined") {
+    const t = new THREE.DataTexture(new Uint8Array([228, 224, 214, 255]), 1, 1, THREE.RGBAFormat);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  }
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   draw(c.getContext("2d")!);
@@ -596,8 +604,9 @@ export class WorldRender {
       this.lampLights.forEach((l, i) => { l.intensity = near[i] ? night * 45 : 0; if (near[i]) l.position.set(near[i].x, near[i].y + 3.5, near[i].z); });
     }
     if (this.water && this.settings.water) {
-      const n = (this.water.material as THREE.MeshStandardMaterial).normalMap!;
-      n.offset.set(t * 0.012, t * 0.008);
+      // The normal map is only present with the optional asset pack.
+      const n = (this.water.material as THREE.MeshStandardMaterial).normalMap;
+      if (n) n.offset.set(t * 0.012, t * 0.008);
     }
     return wanted.length;
   }

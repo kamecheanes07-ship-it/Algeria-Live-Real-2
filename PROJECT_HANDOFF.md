@@ -2,7 +2,7 @@
 
 ## State
 
-Green: `npm run typecheck`, `npm run build` (no database needed), `npm test` (27/27). Browser and e2e flows were **not** run — this sandbox has no Chromium or Playwright. See TEST_REPORT.md and KNOWN_LIMITATIONS.md before claiming anything is finished.
+Green: `npm run typecheck`, `npm run build` (no database needed), `npm test` (31/31). Browser and e2e flows were **not** run — this sandbox has no Chromium or Playwright. See TEST_REPORT.md and KNOWN_LIMITATIONS.md before claiming anything is finished.
 
 ## Common commands
 
@@ -11,7 +11,7 @@ npm install
 npm run dev                     # http://localhost:3000
 npm run build && npm start      # production
 
-npm test                        # 27 unit tests: physics, trailer, economy, render
+npm test                        # 31 unit tests: physics, trailer, economy, render
 npm run typecheck
 npm run lint
 

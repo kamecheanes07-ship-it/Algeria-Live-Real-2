@@ -15,15 +15,26 @@ function box(w: number, h: number, d: number, mat: THREE.Material) {
   return mesh(new THREE.BoxGeometry(w, h, d), mat);
 }
 
+/**
+ * Place a mesh at a local offset. Never assign `mesh.position = …`: three
+ * defines position/rotation/scale as read-only properties, so an assignment
+ * (or a bulk object assign) throws "Cannot assign to read only property
+ * 'position' of object '#<Mesh>'".
+ */
+function at<T extends THREE.Object3D>(m: T, x: number, y: number, z: number): T {
+  m.position.set(x, y, z);
+  return m;
+}
+
 /** Build a prop by name. Throws for unknown names so callers can fall back. */
 export function createProp(name: string): THREE.Group {
   const g = new THREE.Group();
   const iron = std(0x3b4046, 0.55, 0.5);
   switch (name) {
     case "street_lamp":
-      g.add(Object.assign(box(0.14, 4.2, 0.14, iron), { position: new THREE.Vector3(0, 2.1, 0) }));
-      g.add(Object.assign(box(1.15, 0.1, 0.12, iron), { position: new THREE.Vector3(0.5, 4.15, 0) }));
-      g.add(Object.assign(box(0.42, 0.12, 0.24, std(0xf3f0e6, 0.4)), { position: new THREE.Vector3(1.0, 4.06, 0) }));
+      g.add(at(box(0.14, 4.2, 0.14, iron), 0, 2.1, 0));
+      g.add(at(box(1.15, 0.1, 0.12, iron), 0.5, 4.15, 0));
+      g.add(at(box(0.42, 0.12, 0.24, std(0xf3f0e6, 0.4)), 1.0, 4.06, 0));
       break;
     case "aircon": {
       const unit = box(0.75, 0.52, 0.3, std(0xdad6cc, 0.6));
@@ -35,8 +46,8 @@ export function createProp(name: string): THREE.Group {
       break;
     }
     case "table_set":
-      g.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.05, 16), std(0xf0ece0, 0.5)), { position: new THREE.Vector3(0, 0.73, 0) }));
-      g.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.73, 8), iron), { position: new THREE.Vector3(0, 0.36, 0) }));
+      g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.05, 16), std(0xf0ece0, 0.5)), 0, 0.73, 0));
+      g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.73, 8), iron), 0, 0.36, 0));
       for (const [x, z] of [[-0.95, 0], [0.95, 0]]) {
         const seat = box(0.42, 0.05, 0.42, std(0x2f6f4f, 0.75));
         seat.position.set(x, 0.45, z);

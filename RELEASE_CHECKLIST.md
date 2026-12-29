@@ -4,7 +4,7 @@ Verified in the development sandbox (2026-12-29):
 
 - [x] `npm run typecheck` — clean
 - [x] `npm run build` — succeeds, including without `DATABASE_URL`
-- [x] `npm test` — 27/27 (physics, trailer, economy, render)
+- [x] `npm test` — 31/31 (physics, trailer, economy, render, incl. headless world/prop/interior builds)
 - [x] Game runs and looks coherent with **no** `public/assets` folder (everything procedural)
 - [x] Attribution for OSM (ODbL) and elevation on the menu screen
 - [x] No third-party binary art vendored; optional pack terms documented in ASSET_LICENSE_AUDIT.md

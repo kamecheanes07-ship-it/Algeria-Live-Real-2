@@ -7,6 +7,14 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { buildTrailer, buildVehicle } from "../src/game/render/vehicleModel";
 import { VEHICLES, vehicleById } from "../src/game/sim/vehicleSpecs";
 import { TRAILERS, TrailerSim } from "../src/game/sim/trailer";
+import { bakedProp, createProp } from "../src/game/render/props";
+import fs from "node:fs";
+import path from "node:path";
+import { Terrain } from "../src/game/sim/terrain";
+import { WorldRender } from "../src/game/render/world";
+import { PRESETS } from "../src/game/settings";
+import { Interior, placeVenues } from "../src/game/gameplay/venues";
+import type { Region } from "../src/lib/geo/types";
 
 before(async () => { await RAPIER.init(); });
 
@@ -57,5 +65,78 @@ test("every trailer builds a body with the right axle count", () => {
     assert.equal(built.wheels.length, spec.axles === 2 ? 4 : 2, spec.id + " wheels");
     const box = new THREE.Box3().setFromObject(built.root);
     assert.ok(box.getSize(new THREE.Vector3()).z > spec.length * 0.85, spec.id + " length");
+  }
+});
+
+const PROPS = ["street_lamp", "aircon", "table_set", "chair", "sofa", "shelves", "tv", "register", "football"];
+
+test("every procedural prop builds and bakes without touching read-only transforms", () => {
+  // Regression: Object.assign(mesh, { position }) throws
+  // "Cannot assign to read only property 'position' of object '#<Mesh>'"
+  // and used to break street lamps, A/C units and café tables in the world.
+  for (const name of PROPS) {
+    const group = createProp(name);
+    const meshes = group.children.filter((c) => (c as THREE.Mesh).isMesh);
+    assert.ok(meshes.length > 0, name + " has no meshes");
+    const baked = bakedProp(name);
+    assert.equal(baked.length, meshes.length, name + " baked mesh count");
+    for (const { geo } of baked) {
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox!;
+      assert.ok(Number.isFinite(bb.min.x) && Number.isFinite(bb.max.y), name + " has invalid bounds");
+      assert.ok(bb.max.y - bb.min.y > 0.01, name + " baked flat geometry");
+    }
+  }
+});
+
+test("no source assigns three's read-only position/rotation/scale properties", () => {
+  const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+  const bad: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (/\.tsx?$/.test(entry.name)) {
+        const src = strip(fs.readFileSync(file, "utf8"));
+        if (/Object\.assign\([^;]*?\{\s*(position|rotation|scale|quaternion)\s*:/.test(src)) bad.push(file + " (bulk assign)");
+        if (/\.(position|rotation|quaternion)\s*=\s*[^=]/.test(src)) bad.push(file + " (direct assignment)");
+      }
+    }
+  };
+  walk("src");
+  assert.deepEqual(bad, [], "files that would throw on three's read-only transforms");
+});
+
+test("real regions build and stream chunks headlessly: props, facades, water, lamps", async () => {
+  // This is the test that catches the browser-only crashes: Object.assign on
+  // three's read-only transforms (street lamps, A/C units, café tables) and a
+  // missing water normal map when the optional asset pack is absent.
+  for (const file of ["algiers", "oran", "ghardaia"]) {
+    const region = JSON.parse(fs.readFileSync(`public/data/regions/${file}.json`, "utf8")) as Region;
+    const terrain = new Terrain(region);
+    const world = new WorldRender(region, terrain, PRESETS.medium);
+    await world.load();
+    for (let i = 0; i < 4; i++) world.update(i * 40, -i * 60, i * 0.5, 1, 6);
+    assert.ok(world.loadedChunks > 0, file + ": no chunks were built");
+    world.destroy();
+    assert.equal(world.loadedChunks, 0, file + ": chunks were not disposed");
+  }
+});
+
+test("shop interiors furnish every venue type without throwing", async () => {
+  const region = JSON.parse(fs.readFileSync("public/data/regions/algiers.json", "utf8")) as Region;
+  const terrain = new Terrain(region);
+  const physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const scene = new THREE.Scene();
+  const venues = placeVenues(terrain, { x: 0, z: 0 });
+  assert.ok(venues.length > 0, "no venues were placed");
+  const seen = new Set<string>();
+  for (const v of venues) {
+    if (seen.has(v.type)) continue;
+    seen.add(v.type);
+    const interior = new Interior(RAPIER, physics, scene, v);
+    await interior.furnish([{ home: v.key, item: "sofa", x: 0, z: 0, rot: 0 }]);
+    assert.ok(interior.half.x > 1 && interior.half.z > 1, v.type + " has a degenerate floor");
+    interior.destroy();
   }
 });
