@@ -2,7 +2,7 @@
 
 ## State
 
-Green: `npm run typecheck`, `npm run build` (no database needed), `npm test` (31/31). Browser and e2e flows were **not** run — this sandbox has no Chromium or Playwright. See TEST_REPORT.md and KNOWN_LIMITATIONS.md before claiming anything is finished.
+Green: `npm run typecheck`, `npm run build` (no database needed), `npm test` (37/37). Browser and e2e flows were **not** run — this sandbox has no Chromium or Playwright. See TEST_REPORT.md and KNOWN_LIMITATIONS.md before claiming anything is finished.
 
 ## Common commands
 
@@ -11,7 +11,7 @@ npm install
 npm run dev                     # http://localhost:3000
 npm run build && npm start      # production
 
-npm test                        # 31 unit tests: physics, trailer, economy, render
+npm test                        # 37 unit tests: physics, trailer, economy, render, facade
 npm run typecheck
 npm run lint
 
@@ -46,6 +46,7 @@ node tests/e2e/probe.mjs tests/e2e/smoke.mjs
 
 ## Next priorities
 
+0. **Look at it in a browser** and tune the new facade proportions (window strip height 0.56 × floor, sill 7 cm, parapet 0.78 m, balcony every other floor on street walls). All of these are constants in `src/game/render/facade.ts`; `tests/facade.test.ts` locks the relationships, not the exact numbers.
 1. **Re-bake the 7 prebaked tiles** on a machine with network access so they include lanes, sidewalks, trees, lamps, walls and crossings (`npm run build:regions`). This is the single biggest realism gap right now.
 2. **Browser verification** of the whole loop on a real GPU: menu → build a place → drive → hitch the trailer (`J`) → transport mission; then measure FPS on the i3-2120 + GT 610 target.
 3. **Traffic realism**: lane changes, overtaking, junction priority, roundabout yielding, no clipping at intersections.

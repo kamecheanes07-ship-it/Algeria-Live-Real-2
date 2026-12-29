@@ -5,6 +5,11 @@ import type { Region, Road, SurfaceId, Building, TreePoint, Wall as MapWall } fr
 import { Terrain, ROAD_LIFT, hash2, pointInPoly } from "../sim/terrain";
 import { assetsAvailable, assetsPresent, texture, tryModel } from "../assets";
 import { bakedProp } from "./props";
+import { canvasTexture } from "./canvasTex";
+import {
+  awningGeometry, balconyGeometries, buildingSeed, emitFacade, facesStreet, plasterTexture,
+  shopfrontTexture, signGeometry, windowStripTexture, type FacadeStyle, type FacadeSink,
+} from "./facade";
 import type { Settings } from "../settings";
 
 export const CHUNK = 200;
@@ -40,24 +45,6 @@ function swaying(m: THREE.MeshStandardMaterial) {
   return m;
 }
 
-function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.Texture {
-  // Node (unit tests) has no 2D canvas: a neutral pixel stands in for the facade
-  // so the world can still be built and streamed headlessly.
-  if (typeof document === "undefined") {
-    const t = new THREE.DataTexture(new Uint8Array([228, 224, 214, 255]), 1, 1, THREE.RGBAFormat);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
-    return t;
-  }
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  draw(c.getContext("2d")!);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 /** Procedural facade: one window bay (u) by one floor (v). */
 function facade(wall: string, shutter: string, balcony: boolean, shop: boolean) {
   return canvasTexture(256, 256, (g) => {
@@ -86,7 +73,11 @@ function facade(wall: string, shutter: string, balcony: boolean, shop: boolean) 
   });
 }
 
-interface Style { wall: THREE.MeshStandardMaterial[]; roof: THREE.MeshStandardMaterial }
+interface Style {
+  wall: THREE.MeshStandardMaterial[];
+  roof: THREE.MeshStandardMaterial;
+  facade: FacadeStyle;
+}
 
 function palmGeometry() {
   const trunk = new THREE.CylinderGeometry(0.13, 0.22, 5, 6).translate(0, 2.5, 0);
@@ -128,12 +119,22 @@ export function paint(g: THREE.BufferGeometry, color: number) {
 }
 
 class Quads {
-  pos: number[] = []; uv: number[] = []; idx: number[] = [];
-  vert(x: number, y: number, z: number, u: number, v: number) { this.pos.push(x, y, z); this.uv.push(u, v); return this.pos.length / 3 - 1; }
+  pos: number[] = []; uv: number[] = []; idx: number[] = []; col: number[] = [];
+  /** Optional vertex colour; facades use it so one material paints every palette. */
+  tint: THREE.Color | null = null;
+  vert(x: number, y: number, z: number, u: number, v: number) {
+    this.pos.push(x, y, z); this.uv.push(u, v);
+    if (this.tint) this.col.push(this.tint.r, this.tint.g, this.tint.b);
+    return this.pos.length / 3 - 1;
+  }
   geometry() {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    if (this.col.length) {
+      if (this.col.length !== this.pos.length) throw new Error("Quads: mixed vertex colours in one batch");
+      g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
+    }
     g.setIndex(this.idx);
     g.computeVertexNormals();
     return g;
@@ -165,6 +166,12 @@ export class WorldRender {
   water: THREE.Mesh | null = null;
   private lampLights: THREE.PointLight[] = [];
   private wallMats: Record<MapWall["k"], THREE.MeshStandardMaterial>;
+  private tints: THREE.Color[] = [];
+  private balconies = balconyGeometries();
+  private awningGeo = awningGeometry();
+  private signGeo = signGeometry();
+  private awningMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, side: THREE.DoubleSide });
+  private signMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide });
 
   constructor(readonly region: Region, readonly terrain: Terrain, private settings: Settings) {
     const aniso = settings.anisotropy;
@@ -195,9 +202,24 @@ export class WorldRender {
       c === "desert" ? [["#d9a97c", "#6b4b33", false], ["#e4c49a", "#3f7f8c", false], ["#cf8f6b", "#5a4632", false]]
       : c === "mountain" ? [["#d8d0c2", "#5a3a2a", false], ["#b9ab98", "#33503c", false], ["#e8e2d4", "#7a2f25", false]]
       : [["#f1eee6", "#2f6da3", true], ["#e9e4d8", "#3a7d6b", true], ["#dcc79f", "#6e4a34", false], ["#f4f1ea", "#4f86b5", false], ["#d8b39a", "#41546b", true]];
+    this.tints = palette.map(([w]) => new THREE.Color(w));
     const roofTex = tex(c === "mountain" ? "rooftile" : "concrete", 0.25);
+    // One set of facade materials for the whole world: the palette colour is
+    // carried per vertex, so a chunk needs 7 draw calls for every building in it.
+    const facadeStyle: FacadeStyle = {
+      plaster: new THREE.MeshStandardMaterial({ map: plasterTexture("#ffffff", 21), roughness: 0.93, vertexColors: true, side: THREE.DoubleSide }),
+      windows: [
+        new THREE.MeshStandardMaterial({ map: windowStripTexture("#ffffff", "#d8d4c8", 0), roughness: 0.45, metalness: 0.1, vertexColors: true, side: THREE.DoubleSide }),
+        new THREE.MeshStandardMaterial({ map: windowStripTexture("#ffffff", "#ffffff", 1), roughness: 0.7, vertexColors: true, side: THREE.DoubleSide }),
+      ],
+      shop: new THREE.MeshStandardMaterial({ map: shopfrontTexture("#ffffff", "#2f4a5c"), roughness: 0.32, metalness: 0.2, vertexColors: true, side: THREE.DoubleSide }),
+      trim: new THREE.MeshStandardMaterial({ color: 0xf1ede3, roughness: 0.82, side: THREE.DoubleSide }),
+      plinth: new THREE.MeshStandardMaterial({ color: 0x8b8375, roughness: 0.96, side: THREE.DoubleSide }),
+      door: new THREE.MeshStandardMaterial({ color: 0x3a2c24, roughness: 0.7, side: THREE.DoubleSide }),
+    };
     this.styles = {
       wall: palette.map(([w, s, b]) => fm(facade(w, s, b, false))),
+      facade: facadeStyle,
       roof: new THREE.MeshStandardMaterial({ map: roofTex, color: c === "desert" ? 0xd8b48c : c === "mountain" ? 0xc9785a : 0xb9b2a6, roughness: 0.9, side: THREE.DoubleSide }),
     };
     this.shopMat = [["#e8e2d4", "#b3372f"], ["#ddd6c8", "#1f6e54"], ["#efe9dd", "#23508c"]].map(([w, s]) => fm(facade(w, s, false, true)));
@@ -461,7 +483,31 @@ export class WorldRender {
 
     // Buildings.
     const airs: THREE.Matrix4[] = [], tanks: THREE.Matrix4[] = [], dishes: THREE.Matrix4[] = [], tables: THREE.Matrix4[] = [];
+    const balconyM: THREE.Matrix4[] = [], awningM: THREE.Matrix4[] = [], signM: THREE.Matrix4[] = [];
+    const awningC: THREE.Color[] = [], signC: THREE.Color[] = [];
     const M = new THREE.Matrix4();
+    // Facade pieces land in the same batched geometry as the walls; balconies,
+    // awnings and signs are instanced.
+    const tinted = new Set<THREE.Material>([this.styles.facade.plaster, ...this.styles.facade.windows, this.styles.facade.shop]);
+    const facadeTint = new THREE.Color();
+    const sink: FacadeSink = {
+      panel: (mat, ax, az, bx, bz, y0, y1, u0, u1, v0, v1, flip) => {
+        const m = q(mat);
+        m.tint = tinted.has(mat) ? facadeTint : null;
+        const a = m.vert(ax, y0, az, u0, v0), b2 = m.vert(bx, y0, bz, u1, v0);
+        const c2 = m.vert(bx, y1, bz, u1, v1), d2 = m.vert(ax, y1, az, u0, v1);
+        if (flip) m.idx.push(a, c2, b2, a, d2, c2);
+        else m.idx.push(a, b2, c2, a, c2, d2);
+      },
+      cap: (mat, pts, y, uScale) => {
+        const m = q(mat);
+        const v = pts.map(([x, z]) => m.vert(x, y, z, x / uScale, z / uScale));
+        m.idx.push(v[0], v[2], v[1], v[0], v[3], v[2]);
+      },
+      balcony: (mm) => { if (balconyM.length < 70) balconyM.push(mm); },
+      awning: (mm, col) => { if (awningM.length < 60) { awningM.push(mm); awningC.push(new THREE.Color(col)); } },
+      sign: (mm, col) => { if (signM.length < 60) { signM.push(mm); signC.push(new THREE.Color(col)); } },
+    };
     for (const b of this.bldBuckets.get(k) ?? []) {
       const p = b.p, n = p.length / 2;
       let lo = Infinity, hi = -Infinity, area = 0;
@@ -472,33 +518,47 @@ export class WorldRender {
         area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1];
       }
       const seed = Math.abs(Math.round(p[0] * 13 + p[1] * 7));
-      const wall = this.styles.wall[seed % this.styles.wall.length];
+      const pi = buildingSeed(p) % this.styles.wall.length;
+      const wall = this.styles.wall[pi];
+      const fstyle = this.styles.facade;
       const top = (lo + hi) / 2 + b.h;
       const shop = (b.k === "shop" || b.k === "cafe" || b.k === "restaurant" || b.k === "retail" || b.k === "commercial" || (seed % 5 === 0 && this.region.climate === "coast"));
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
         const len = Math.hypot(bx - ax, bz - az);
         if (len < 0.3) continue;
-        const bays = S.buildingDetail ? Math.max(1, Math.round(len / 3.2)) : 1;
-        const floors = S.buildingDetail ? Math.max(1, Math.round((top - hi) / 3.1)) : 1;
-        const band = (mat: THREE.Material, y0: number, y1: number, v1: number, u: number) => {
-          const m = q(mat);
-          const a = m.vert(ax, y0, az, 0, 0), c = m.vert(bx, y0, bz, u, 0), d = m.vert(bx, y1, bz, u, v1), e = m.vert(ax, y1, az, 0, v1);
-          if (area > 0) m.idx.push(a, c, d, a, d, e);
-          else m.idx.push(a, d, c, a, e, d);
-        };
-        const gf = hi + 3.2;
-        if (shop && S.buildingDetail && b.h > 4) {
-          band(this.shopMat[seed % 3], lo - 0.6, gf, 1, Math.max(1, Math.round(len / 4)));
-          band(wall, gf, top, Math.max(1, floors - 1), bays);
-        } else band(wall, lo - 0.6, top, floors, bays);
+        const out = area > 0 ? 1 : -1;
+        const nx = ((bz - az) / len) * out, nz = (-(bx - ax) / len) * out;
+        if (S.buildingDetail >= 2) {
+          // Real facade: recessed windows, sills, cornice, parapet, balconies.
+          facadeTint.copy(this.tints[pi]).multiplyScalar(0.9 + ((buildingSeed(p) + i * 5) % 15) * 0.014);
+          emitFacade(sink, {
+            ax, az, bx, bz, outX: nx, outZ: nz,
+            yBase: lo - 0.6, yTop: top, flip: area <= 0,
+            seed: buildingSeed(p) + i * 17,
+            shop: shop && b.h > 4,
+            street: facesStreet((x, z, r) => T.roadAt(x, z, r), ax, az, bx, bz, nx, nz),
+          }, fstyle, { balconies: S.worldDetail > 0, roofs: true });
+        } else {
+          const bays = S.buildingDetail ? Math.max(1, Math.round(len / 3.2)) : 1;
+          const floors = S.buildingDetail ? Math.max(1, Math.round((top - hi) / 3.1)) : 1;
+          const band = (mat: THREE.Material, y0: number, y1: number, v1: number, u: number) => {
+            const m = q(mat);
+            const a = m.vert(ax, y0, az, 0, 0), c = m.vert(bx, y0, bz, u, 0), d = m.vert(bx, y1, bz, u, v1), e = m.vert(ax, y1, az, 0, v1);
+            if (area > 0) m.idx.push(a, c, d, a, d, e);
+            else m.idx.push(a, d, c, a, e, d);
+          };
+          const gf = hi + 3.2;
+          if (shop && S.buildingDetail && b.h > 4) {
+            band(this.shopMat[seed % 3], lo - 0.6, gf, 1, Math.max(1, Math.round(len / 4)));
+            band(wall, gf, top, Math.max(1, floors - 1), bays);
+          } else band(wall, lo - 0.6, top, floors, bays);
+        }
         if (S.worldDetail > 1 && len > 4 && (seed + i) % 11 === 0 && this.airGeo.length) {
-          const nx = ((bz - az) / len) * (area > 0 ? 1 : -1), nz = (-(bx - ax) / len) * (area > 0 ? 1 : -1);
           M.makeRotationY(Math.atan2(nx, nz)).setPosition((ax + bx) / 2 + nx * 0.2 + ((bx - ax) / len) * 0.9, hi + 4.3, (az + bz) / 2 + nz * 0.2 + ((bz - az) / len) * 0.9);
           airs.push(M.clone());
         }
         if (shop && S.worldDetail > 1 && len > 6 && i === 0 && seed % 4 === 0) {
-          const nx = ((bz - az) / len) * (area > 0 ? 1 : -1), nz = (-(bx - ax) / len) * (area > 0 ? 1 : -1);
           const tx = (ax + bx) / 2 + nx * 1.3, tz = (az + bz) / 2 + nz * 1.3;
           if (!T.roadAt(tx, tz, 0.5)) tables.push(new THREE.Matrix4().makeRotationY(Math.atan2(nx, nz)).setPosition(tx, T.base(tx, tz), tz));
         }
@@ -536,6 +596,21 @@ export class WorldRender {
     };
     instanced(new THREE.CylinderGeometry(0.6, 0.6, 1.1, 8), this.tank, tanks);
     instanced(this.dish, this.white, dishes, false);
+    // Balcony slabs and railings, shop awnings and signboards.
+    if (balconyM.length) {
+      instanced(this.balconies.slab, this.white, balconyM);
+      instanced(this.balconies.rail, this.wallMats.fence, balconyM, false);
+    }
+    const colored = (geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[], cols: THREE.Color[]) => {
+      if (!list.length) return;
+      const m = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((mm, i) => { m.setMatrixAt(i, mm); m.setColorAt(i, cols[i]); });
+      m.instanceColor!.needsUpdate = true;
+      m.computeBoundingSphere();
+      g.add(m);
+    };
+    colored(this.awningGeo, this.awningMat, awningM, awningC);
+    colored(this.signGeo, this.signMat, signM, signC);
     for (const a of this.airGeo) instanced(a.geo, a.mat, airs, false);
     for (const a of this.furnitureGeo) instanced(a.geo, a.mat, tables);
     const unitBox = new THREE.BoxGeometry(1, 1, 1);

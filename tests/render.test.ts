@@ -140,3 +140,23 @@ test("shop interiors furnish every venue type without throwing", async () => {
     interior.destroy();
   }
 });
+
+test("a real chunk gets balconies, awnings and signs, and every tinted vertex has colour", async () => {
+  const region = JSON.parse(fs.readFileSync("public/data/regions/algiers.json", "utf8")) as Region;
+  const world = new WorldRender(region, new Terrain(region), PRESETS.medium);
+  await world.load();
+  const chunk = (world as unknown as { buildChunk: (k: string) => THREE.Group }).buildChunk("0,0");
+  let instancedCount = 0;
+  chunk.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const colors = m.geometry.getAttribute("color");
+    const pos = m.geometry.getAttribute("position");
+    if (colors) assert.equal(colors.count, pos.count, "vertex colours do not match positions");
+    const mat = m.material as THREE.MeshStandardMaterial;
+    if (mat.vertexColors && !colors) assert.fail(`material ${mat.name || mat.type} needs vertex colours but the geometry has none`);
+    if ((m as THREE.InstancedMesh).isInstancedMesh) instancedCount++;
+  });
+  assert.ok(instancedCount >= 4, `expected instanced detail (balconies, awnings, signs), got ${instancedCount}`);
+  world.destroy();
+});
