@@ -139,17 +139,30 @@ export class Game {
 
     // Spawn on the longest central road segment.
     const central = this.terrain.segs.filter((s) => ["primary", "secondary", "residential"].includes(this.region.roads[s.r].c) && s.len > 14 && this.terrain.surface((s.ax + s.bx) / 2, (s.az + s.bz) / 2) !== "water");
-    // Prefer a wide, open stretch near the centre: score penalises buildings crowding the start point.
-    const crowd = (s: (typeof central)[number]) => {
+    // Spawn in a living street, not in a void: reward buildings fronting the
+    // segment (they are what makes a city look like a city), prefer wide roads
+    // near the middle, and reject the segment outright if the car itself would
+    // start inside a footprint.
+    const frontage = (s: (typeof central)[number]) => {
+      const mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2;
       let n = 0;
-      for (const d of [3, 8, 13]) for (const off of [-4.5, -2, 0, 2, 4.5]) {
-        const k = Math.min(d, s.len), x = s.ax + ((s.bx - s.ax) / s.len) * k - ((s.bz - s.az) / s.len) * off, z = s.az + ((s.bz - s.az) / s.len) * k + ((s.bx - s.ax) / s.len) * off;
-        if (this.region.buildings.some((b) => Math.abs(b.p[0] - x) < 60 && Math.abs(b.p[1] - z) < 60 && pointInPoly(x, z, b.p))) n++;
+      for (const b of this.region.buildings) {
+        const bx = (b.p[0] + b.p[2]) / 2, bz = (b.p[1] + b.p[3]) / 2;
+        const d = Math.hypot(bx - mx, bz - mz);
+        if (d < 30) n += d < 18 ? 2 : 1;
       }
       return n;
     };
+    const blocked = (s: (typeof central)[number]) => {
+      const dx0 = (s.bx - s.ax) / s.len, dz0 = (s.bz - s.az) / s.len;
+      const x = s.ax + dx0 * Math.min(6, s.len / 2) + dz0 * 1.6, z = s.az + dz0 * Math.min(6, s.len / 2) - dx0 * 1.6;
+      return this.region.buildings.some((b) => pointInPoly(x, z, b.p)) ? 1 : 0;
+    };
     central.sort((a, b) => Math.hypot(a.ax, a.az) - Math.hypot(b.ax, b.az));
-    const s = central.slice(0, 80).map((s) => ({ s, score: crowd(s) * 100 - this.region.roads[s.r].w * 6 - Math.min(s.len, 50) + Math.hypot(s.ax, s.az) * 0.08 })).sort((a, b) => a.score - b.score)[0]?.s ?? this.terrain.segs[0];
+    const s = central
+      .slice(0, 120)
+      .map((s) => ({ s, score: blocked(s) * 1e6 - frontage(s) * 3 - this.region.roads[s.r].w * 6 - Math.min(s.len, 50) + Math.hypot(s.ax, s.az) * 0.08 }))
+      .sort((a, b) => a.score - b.score)[0]?.s ?? this.terrain.segs[0];
     const dx = (s.bx - s.ax) / s.len, dz = (s.bz - s.az) / s.len;
     let sx = s.ax + dx * 6 - dz * 1.6, sz = s.az + dz * 6 + dx * 1.6, syaw = Math.atan2(dx, dz);
     const p = this.profile;

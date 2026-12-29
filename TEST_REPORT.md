@@ -9,8 +9,10 @@ Run: 2026-12-29, Node 22 + `tsx --test`, no browser, no GPU. Command: `npm test`
 | `tests/economy.test.ts` | 5 | pass | Purchases, garage repair, fuel, property, save validation, wanted level |
 | `tests/render.test.ts` | 9 | pass | Every real car builds a body at its published dimensions, legacy save ids map to real cars, every trailer builds with the right axle count, **every procedural prop builds**, **no source assigns three's read-only transforms**, **real regions build and stream chunks headlessly** (props, facades, water, lamps), **every shop interior furnishes**, **preset recommendation errs low on weak GPUs** (a GT 610 resolves to `veryLow`, software renderers never get a heavy preset) |
 | `tests/facade.test.ts` | 5 | pass | Facades are built floor by floor (recessed windows deeper than 10 cm, proud plaster bands, sills with no gaps), the roof is capped by a parapet above the top floor with a cornice, street-facing walls grow balconies while courtyard walls do not, shops get glass + awning + signboard and houses a doorway, and window UVs are physically scaled (one bay per 3.2 m) |
+| `tests/roadpaint.test.ts` | 7 | pass | Lane paint is authoritative: edges inside the carriageway, dashed dividers only on wide arterials, double-solid axis on two-way four-lane, single-solid on one-way, no paint on track/path/gravel/dirt, stop bars behind the signal, zebra geometry |
+| `tests/groundtex.test.ts` | 2 | pass | Every procedural ground texture builds with `RepeatWrapping` and a documented average colour, and the road/ground tile size matches the 4 m UVs |
 | `tests/pbf.test.ts` | 6 | pass | Offline OSM import: PBF framing, dense nodes, ways, bbox clipping, settlement index with populations, `building:levels` → sourced height (`hEst:false`) vs flagged estimate, metres-accurate bbox, RDP simplification |
-| **Total** | **44** | **44 pass, 0 fail** | ~5 s of test time |
+| **Total** | **53** | **53 pass, 0 fail** | ~5 s of test time |
 
 Also verified in this pass:
 

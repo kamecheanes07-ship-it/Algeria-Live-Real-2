@@ -9,6 +9,12 @@ Honest list, ordered by how much it hurts "maximum realism".
 - **Handling is plausible, not validated.** 0–100 km/h and braking distances land near published figures, but nothing was compared against an instrumented real car. Crosswind drift is exaggerated (a van drifts about 12 m in 14 s of 18 m/s side wind).
 - Trailers are simulated with their own rigid body, springs and tyres, but **loading is symmetric**: putting all the weight on one side is not modelled, and cargo cannot shift.
 
+## Rendering
+- **All textures are procedural.** The game ships no image files: asphalt, paving, kerbstone, plaster, glazing, shopfront, roof and ground textures are drawn into an offscreen canvas at startup. They read correctly at driving distance but they are not photographs, and there is no baked ambient occlusion in them.
+- **The only rendered images in this repository are CPU geometry renders** (`docs/preview-*.png`, `scripts/render-preview.ts`). They rasterise the real scene graph without any GPU, so they show massing and openings but not textures, shadows, reflections or frame rate — see `PREVIEW.md`.
+- **Window openings cost triangles.** Medium is ~4× Low (883 k vs 200 k in Alger Centre) because from Medium up every window is a modelled opening with a pier and a sill. Low keeps painted bands; that is the intended tier for old integrated graphics.
+- **Facade art is generated, not surveyed.** Floors, bay rhythm, window size, string courses, pilasters, balconies, awnings and shop signs follow rules from building height and tags; they are plausible approximations, not what the real building looks like. Only footprint, height (when tagged), roof shape and business names come from OSM.
+
 ## World and geography
 
 - **The seven prebaked areas are older than the street-furniture query.** `public/data/regions/{algiers,oran,constantine,tipaza,chrea,ghardaia,tamanrasset}.json` predate lanes / sidewalks / trees / lamps / walls / crossings, so they render with fewer mapped details (lamps and furniture are partly procedural). Regions built from the menu today (`POST /api/regions`, or `npm run build:regions`) carry the full detail. Re-baking the seven tiles needs network access to Overpass.

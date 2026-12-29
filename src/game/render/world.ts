@@ -7,10 +7,12 @@ import { assetsAvailable, assetsPresent, texture, tryModel } from "../assets";
 import { bakedProp } from "./props";
 import { canvasTexture } from "./canvasTex";
 import {
-  awningGeometry, balconyGeometries, buildingSeed, emitFacade, facesStreet, plasterTexture,
+  awningGeometry, balconyGeometries, buildingSeed, contactShade, emitFacade, facesStreet, plasterTexture,
   shopfrontTexture, signGeometry, windowStripTexture, type FacadeStyle, type FacadeSink,
 } from "./facade";
 import type { Settings } from "../settings";
+import { groundTextures } from "./groundTex";
+import { lanePaint, stopBars, nearestSeg } from "./roadPaint";
 
 export const CHUNK = 200;
 export const shared = { uWet: { value: 0 }, uTime: { value: 0 }, uWind: { value: 0 }, uSnow: { value: 0 } };
@@ -155,6 +157,8 @@ export class WorldRender {
   private shopMat: THREE.MeshStandardMaterial[];
   private trees: { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }[];
   private line: THREE.MeshStandardMaterial;
+  private kerbMat: THREE.MeshStandardMaterial;
+  private bulkheadMat: THREE.MeshStandardMaterial;
   private dark: THREE.MeshStandardMaterial;
   private white: THREE.MeshStandardMaterial;
   private tank: THREE.MeshStandardMaterial;
@@ -183,8 +187,22 @@ export class WorldRender {
     };
     const nor = (n: string, rep = 1) => (settings.textures === 2 && assetsPresent ? texture(n + "_nor", false, rep) : null);
     const rough = (n: string, rep = 1) => (settings.textures === 2 && assetsPresent ? texture(n + "_rough", false, rep) : null);
+    // Procedural ground textures: the game ships no asset pack, so without these
+    // every road, pavement and verge was a flat colour (the "roads look fake"
+    // complaint). They cost nothing to download and are shared across regions.
+    const gtx = groundTextures();
+    const proc = (n: string): THREE.Texture | null => {
+      if (settings.textures === 0) return null;
+      const key = n === "pavement" ? "paving" : n;
+      return gtx[key] ?? null;
+    };
     const ground = (n: string, color: number, puddles: boolean, offset = 0, fallback = color) => {
-      const m = new THREE.MeshStandardMaterial({ map: tex(n), normalMap: nor(n), roughnessMap: rough(n), roughness: 0.95, color: settings.textures ? color : fallback });
+      const p = proc(n);
+      const m = p
+        ? new THREE.MeshStandardMaterial({ map: p, bumpMap: p, bumpScale: 0.02, roughness: 0.92 })
+        : new THREE.MeshStandardMaterial({ map: tex(n), normalMap: nor(n), roughnessMap: rough(n), roughness: 0.95, color: fallback });
+      m.userData.ground = n === "pavement" ? "paving" : n;
+      m.userData.baseColor = fallback;
       if (offset) { m.polygonOffset = true; m.polygonOffsetFactor = -offset; m.polygonOffsetUnits = -offset; }
       return weatherable(m, puddles && settings.wetRoads);
     };
@@ -199,9 +217,15 @@ export class WorldRender {
     const fm = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.85, side: THREE.DoubleSide });
     const c = region.climate;
     const palette: [string, string, boolean][] =
-      c === "desert" ? [["#d9a97c", "#6b4b33", false], ["#e4c49a", "#3f7f8c", false], ["#cf8f6b", "#5a4632", false]]
-      : c === "mountain" ? [["#d8d0c2", "#5a3a2a", false], ["#b9ab98", "#33503c", false], ["#e8e2d4", "#7a2f25", false]]
-      : [["#f1eee6", "#2f6da3", true], ["#e9e4d8", "#3a7d6b", true], ["#dcc79f", "#6e4a34", false], ["#f4f1ea", "#4f86b5", false], ["#d8b39a", "#41546b", true]];
+      c === "desert"
+        // M'Zab / Saharan towns: lime-washed white, pale ochre, sand, and the
+        // occasional red-earth house — not one colour for a whole town.
+        ? [["#e8d9bd", "#7a5a3a", false], ["#f0e7d2", "#5c7a80", false], ["#d9b68d", "#6d4b2e", false],
+           ["#cf9f74", "#5c3f28", false], ["#e4c9a4", "#7d6a4a", false], ["#f5efe0", "#8a6a44", true]]
+      : c === "mountain"
+        ? [["#d8d0c2", "#5a3a2a", false], ["#b9ab98", "#33503c", false], ["#e8e2d4", "#7a2f25", false], ["#c9bfae", "#2f4a6b", false]]
+      : [["#f1eee6", "#2f6da3", true], ["#e9e4d8", "#3a7d6b", true], ["#dcc79f", "#6e4a34", false], ["#f4f1ea", "#4f86b5", false],
+         ["#d8b39a", "#41546b", true], ["#efe4cf", "#8a5a2f", false], ["#e2e6e2", "#33506b", false]];
     this.tints = palette.map(([w]) => new THREE.Color(w));
     const roofTex = tex(c === "mountain" ? "rooftile" : "concrete", 0.25);
     // One set of facade materials for the whole world: the palette colour is
@@ -217,15 +241,25 @@ export class WorldRender {
       plinth: new THREE.MeshStandardMaterial({ color: 0x8b8375, roughness: 0.96, side: THREE.DoubleSide }),
       door: new THREE.MeshStandardMaterial({ color: 0x3a2c24, roughness: 0.7, side: THREE.DoubleSide }),
     };
+    // Average colour of each façade texture, multiplied per vertex tint at draw
+    // time. Only the offline previewer needs it; the GPU samples the real map.
+    facadeStyle.plaster.userData.avgColor = [0.93, 0.92, 0.89];
+    facadeStyle.windows[0].userData.avgColor = [0.31, 0.36, 0.40];
+    facadeStyle.windows[1].userData.avgColor = [0.62, 0.64, 0.64];
+    facadeStyle.shop.userData.avgColor = [0.27, 0.31, 0.34];
     this.styles = {
       wall: palette.map(([w, s, b]) => fm(facade(w, s, b, false))),
       facade: facadeStyle,
-      roof: new THREE.MeshStandardMaterial({ map: roofTex, color: c === "desert" ? 0xd8b48c : c === "mountain" ? 0xc9785a : 0xb9b2a6, roughness: 0.9, side: THREE.DoubleSide }),
+      roof: new THREE.MeshStandardMaterial({ map: roofTex, color: c === "desert" ? 0xe4d8bf : c === "mountain" ? 0x9a9285 : 0xb9b2a6, roughness: 0.9, side: THREE.DoubleSide }),
     };
     this.shopMat = [["#e8e2d4", "#b3372f"], ["#ddd6c8", "#1f6e54"], ["#efe9dd", "#23508c"]].map(([w, s]) => fm(facade(w, s, false, true)));
     const vegMat = () => swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
     this.trees = [{ geo: palmGeometry(), mat: vegMat() }, { geo: treeGeometry(false), mat: vegMat() }, { geo: treeGeometry(true), mat: vegMat() }];
-    this.line = weatherable(new THREE.MeshStandardMaterial({ color: 0xe9e6da, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), false);
+    this.kerbMat = new THREE.MeshStandardMaterial({ map: settings.textures ? gtx.kerb : null, color: settings.textures ? 0xffffff : 0xb9b3a5, roughness: 0.9 });
+    this.bulkheadMat = new THREE.MeshStandardMaterial({ color: 0xcfc7b7, roughness: 0.95 });
+    // Paint sits 2.2 cm proud of the asphalt with a strong polygon offset so it
+    // never z-fights: faded, flickering markings read as "the roads are blurry".
+    this.line = weatherable(new THREE.MeshStandardMaterial({ color: 0xf6f4ec, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }), false);
     this.dark = new THREE.MeshStandardMaterial({ color: 0x17161a, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
     this.white = new THREE.MeshStandardMaterial({ color: 0xdedcd5, roughness: 0.6, side: THREE.DoubleSide });
     this.tank = new THREE.MeshStandardMaterial({ color: 0x35546e, roughness: 0.7 });
@@ -274,6 +308,15 @@ export class WorldRender {
   }
 
   private key(x: number, z: number) { return Math.floor(x / CHUNK) + "," + Math.floor(z / CHUNK); }
+
+  /** True when a point is inside a mapped building footprint (3×3 chunks around it). */
+  private occupied(x: number, z: number): boolean {
+    const [cx, cz] = this.key(x, z).split(",").map(Number);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      for (const b of this.bldBuckets.get(`${cx + dx},${cz + dz}`) ?? []) if (pointInPoly(x, z, b.p)) return true;
+    }
+    return false;
+  }
 
   private bucket() {
     this.region.roads.forEach((road, ri) => {
@@ -366,10 +409,20 @@ export class WorldRender {
         if (x < -half || z < -half || x >= half || z >= half) continue;
         let s: SurfaceId = T.surface(x + step / 2, z + step / 2);
         const near = T.roadAt(x + step / 2, z + step / 2);
-        if (near) s = this.region.climate === "desert" ? "sand" : this.region.climate === "mountain" ? "grass" : "concrete";
+        // Cells under the carriageway are tarmac (so no pale fringe bleeds past the
+        // road edge); the strip beside it is pavement, then the natural surface.
+        // The carriageway itself is a road strip laid on top; the terrain under
+        // and beside it stays pavement/sand/grass so a 10 m cell cannot stick out
+        // past the road edge as a dark sawtooth.
+        if (near) s = this.region.climate === "desert" ? "sand" : this.region.climate === "mountain" ? "grass" : "paving";
+        // A Saharan town has no grass; remap whatever the land-cover guess said.
+        if (this.region.climate === "desert" && (s === "grass" || s === "mud")) s = "sand";
         const m = q(this.mats[s]!);
-        const a = m.vert(x, T.base(x, z), z, x / 4, z / 4), b = m.vert(x + step, T.base(x + step, z), z, (x + step) / 4, z / 4);
-        const c = m.vert(x + step, T.base(x + step, z + step), z + step, (x + step) / 4, (z + step) / 4), d = m.vert(x, T.base(x, z + step), z + step, x / 4, (z + step) / 4);
+        // Per-cell UV phase: 10 m cells sharing one 4 m tile would otherwise
+        // repeat on an obvious grid.
+        const ju = hash2(x, z) * 3.7, jv = hash2(z + 11, x + 7) * 3.7;
+        const a = m.vert(x, T.base(x, z), z, x / 4 + ju, z / 4 + jv), b = m.vert(x + step, T.base(x + step, z), z, (x + step) / 4 + ju, z / 4 + jv);
+        const c = m.vert(x + step, T.base(x + step, z + step), z + step, (x + step) / 4 + ju, (z + step) / 4 + jv), d = m.vert(x, T.base(x, z + step), z + step, x / 4 + ju, (z + step) / 4 + jv);
         m.idx.push(a, c, b, a, d, c);
       }
 
@@ -418,26 +471,17 @@ export class WorldRender {
       const sw = r.sw ?? (urban && (r.c === "primary" || r.c === "secondary") ? 2.2 : urban && r.c === "residential" ? 1.6 : 0);
       if (sw > 0) for (const side of [-1, 1]) {
         const off = side * (r.w / 2 + sw / 2);
-        strip(this.mats.paving!, s.ax, s.az, s.bx, s.bz, off, sw, lift[r.c] + 0.14, 1, 0);
-        ribbon(this.mats.paving!, s.ax, s.az, s.bx, s.bz, side * (r.w / 2), 0.14, lift[r.c] - 0.01, 2.5);
+        const edge = side * r.w / 2;
+        // Gutter channel, raised kerb stone, then the pavement itself.
+        strip(this.mats.concrete!, s.ax, s.az, s.bx, s.bz, edge - side * 0.17, 0.34, lift[r.c] + 0.004, 1, 0);
+        strip(this.mats.paving!, s.ax, s.az, s.bx, s.bz, off, sw, lift[r.c] + 0.16, 1, 0);
+        ribbon(this.kerbMat, s.ax, s.az, s.bx, s.bz, edge, 0.16, lift[r.c] - 0.01, 2.5);
+        strip(this.kerbMat, s.ax, s.az, s.bx, s.bz, edge + side * 0.1, 0.2, lift[r.c] + 0.168, 1, 0);
       }
-      if (S.worldDetail > 0 && r.s === "asphalt" && (r.c === "primary" || r.c === "secondary" || r.c === "highway" || r.c === "residential")) {
-        const len = Math.hypot(s.bx - s.ax, s.bz - s.az), dx = (s.bx - s.ax) / len, dz = (s.bz - s.az) / len;
-        const y = lift[r.c] + 0.013;
-        // Centre line: solid double for wide arterials, dashes elsewhere.
-        if (r.c === "primary" && (r.lanes ?? 0) >= 4) {
-          for (const o of [-0.16, 0.16]) strip(this.line, s.ax, s.az, s.bx, s.bz, o, 0.12, y, 1, 0);
-        } else if (!r.one) {
-          for (let d = 2; d + 3 < len; d += 9) strip(this.line, s.ax + dx * d, s.az + dz * d, s.ax + dx * (d + 4), s.az + dz * (d + 4), 0, 0.13, y, 1, 0);
-        }
-        // Edge lines and per-lane dividers.
-        if (r.c !== "residential") for (const side of [-1, 1]) strip(this.line, s.ax, s.az, s.bx, s.bz, side * (r.w / 2 - 0.35), 0.1, y, 1, 0);
-        for (let lane = 1; lane < (r.lanes ?? 0) / 2; lane++) {
-          const o = (r.w / 2) * (lane / ((r.lanes ?? 2) / 2));
-          for (const side of [-1, 1]) for (let d = 2; d + 2.5 < len; d += 7) {
-            strip(this.line, s.ax + dx * d, s.az + dz * d, s.ax + dx * (d + 3), s.az + dz * (d + 3), side * o, 0.1, y, 1, 0);
-          }
-        }
+      // Lane markings from the pure paint planner (axis, edges, lane dividers).
+      if (S.worldDetail > 0) {
+        const y = lift[r.c] + 0.022;
+        for (const b of lanePaint(s.ax, s.az, s.bx, s.bz, r)) strip(this.line, b.ax, b.az, b.bx, b.bz, 0, b.w, y, 1, 0);
       }
     }
     // Zebra crossings from mapped highway=crossing nodes.
@@ -450,6 +494,15 @@ export class WorldRender {
         const cx = c.x + px * o, cz = c.z + pz * o;
         strip(this.line, cx - dx * 1.6, cz - dz * 1.6, cx + dx * 1.6, cz + dz * 1.6, 0, Math.min(0.55, (c.w / bars) * 0.6), ROAD_LIFT + 0.016, 1, 0);
       }
+    }
+    // Stop bars at traffic signals: full-carriageway paint on each approach.
+    for (const [sx, sz] of this.region.signals) {
+      if (this.key(sx, sz) !== k) continue;
+      const near = nearestSeg(sx, sz, T.segs, 14);
+      if (!near) continue;
+      const road = this.region.roads[near.seg.r];
+      if (!road || road.s !== "asphalt") continue;
+      for (const b of stopBars(sx, sz, near.seg, road.w)) strip(this.line, b.ax, b.az, b.bx, b.bz, 0, b.w, lift[road.c] + 0.024, 1, 0);
     }
     // Mapped walls, fences and hedges.
     const wallLists: Record<MapWall["k"], THREE.Matrix4[]> = { wall: [], fence: [], hedge: [], barrier: [] };
@@ -482,7 +535,7 @@ export class WorldRender {
     }
 
     // Buildings.
-    const airs: THREE.Matrix4[] = [], tanks: THREE.Matrix4[] = [], dishes: THREE.Matrix4[] = [], tables: THREE.Matrix4[] = [];
+    const airs: THREE.Matrix4[] = [], tanks: THREE.Matrix4[] = [], dishes: THREE.Matrix4[] = [], tables: THREE.Matrix4[] = [], bulkheads: THREE.Matrix4[] = [];
     const balconyM: THREE.Matrix4[] = [], awningM: THREE.Matrix4[] = [], signM: THREE.Matrix4[] = [];
     const awningC: THREE.Color[] = [], signC: THREE.Color[] = [];
     const M = new THREE.Matrix4();
@@ -490,14 +543,28 @@ export class WorldRender {
     // awnings and signs are instanced.
     const tinted = new Set<THREE.Material>([this.styles.facade.plaster, ...this.styles.facade.windows, this.styles.facade.shop]);
     const facadeTint = new THREE.Color();
+    const panelTint = new THREE.Color();
+    /** Foot of the wall being emitted: paint is darkened near it (contact shading). */
+    let facadeBase = 0;
     const sink: FacadeSink = {
       panel: (mat, ax, az, bx, bz, y0, y1, u0, u1, v0, v1, flip) => {
         const m = q(mat);
-        m.tint = tinted.has(mat) ? facadeTint : null;
+        if (tinted.has(mat)) {
+          // Contact shading: 18 % darker where the wall meets the ground,
+          // fading out 7 m up. Cheap, and it kills the "floating box" look.
+          m.tint = panelTint.copy(facadeTint).multiplyScalar(contactShade(y0, facadeBase));
+        } else m.tint = null;
         const a = m.vert(ax, y0, az, u0, v0), b2 = m.vert(bx, y0, bz, u1, v0);
         const c2 = m.vert(bx, y1, bz, u1, v1), d2 = m.vert(ax, y1, az, u0, v1);
         if (flip) m.idx.push(a, c2, b2, a, d2, c2);
         else m.idx.push(a, b2, c2, a, c2, d2);
+      },
+      quad: (mat, ax, az, bx, bz, y0, y1) => {
+        const m = q(mat);
+        m.tint = tinted.has(mat) ? panelTint.copy(facadeTint).multiplyScalar(contactShade(y0, facadeBase)) : null;
+        const a = m.vert(ax, y0, az, 0, 0), b2 = m.vert(bx, y0, bz, 1, 0);
+        const c2 = m.vert(bx, y1, bz, 1, 1), d2 = m.vert(ax, y1, az, 0, 1);
+        m.idx.push(a, b2, c2, a, c2, d2);
       },
       cap: (mat, pts, y, uScale) => {
         const m = q(mat);
@@ -529,16 +596,30 @@ export class WorldRender {
         if (len < 0.3) continue;
         const out = area > 0 ? 1 : -1;
         const nx = ((bz - az) / len) * out, nz = (-(bx - ax) / len) * out;
+        // A wall gets a shopfront and balconies when it looks at a street *or* at
+        // open space (a square, a courtyard gap) — not when it abuts a neighbour.
+        const midX = (ax + bx) / 2, midZ = (az + bz) / 2;
+        const front = facesStreet((x, z, r) => T.roadAt(x, z, r), ax, az, bx, bz, nx, nz)
+          || !this.occupied(midX + nx * 1.8, midZ + nz * 1.8);
         if (S.buildingDetail >= 2) {
           // Real facade: recessed windows, sills, cornice, parapet, balconies.
           facadeTint.copy(this.tints[pi]).multiplyScalar(0.9 + ((buildingSeed(p) + i * 5) % 15) * 0.014);
+          facadeBase = lo - 0.6;
           emitFacade(sink, {
             ax, az, bx, bz, outX: nx, outZ: nz,
             yBase: lo - 0.6, yTop: top, flip: area <= 0,
             seed: buildingSeed(p) + i * 17,
-            shop: shop && b.h > 4,
-            street: facesStreet((x, z, r) => T.roadAt(x, z, r), ax, az, bx, bz, nx, nz),
-          }, fstyle, { balconies: S.worldDetail > 0, roofs: true });
+            shop: shop && b.h > 4 && front,
+            street: front,
+          }, fstyle, {
+            balconies: S.worldDetail > 0,
+            roofs: true,
+            // Real window openings from Medium up, but only on walls that are
+            // actually seen (street or open space); courtyard walls keep the
+            // cheap painted band. Return reveals only on High+.
+            openings: S.buildingDetail >= 2 && S.worldDetail >= 1 && front,
+            reveals: S.worldDetail >= 2 && front,
+          });
         } else {
           const bays = S.buildingDetail ? Math.max(1, Math.round(len / 3.2)) : 1;
           const floors = S.buildingDetail ? Math.max(1, Math.round((top - hi) / 3.1)) : 1;
@@ -574,6 +655,8 @@ export class WorldRender {
         const rx = contour.reduce((s, v) => s + v.x, 0) / n, rz = contour.reduce((s, v) => s + v.y, 0) / n;
         if (pointInPoly(rx, rz, p)) {
           if (seed % 3 === 0) tanks.push(new THREE.Matrix4().makeTranslation(rx + 1, top + 0.3, rz));
+          // Stair bulkhead: the small roof house almost every Algerian block has.
+          if (seed % 3 === 1 && b.h > 6) bulkheads.push(new THREE.Matrix4().makeRotationY(hash2(rx, rz) * 6.3).setPosition(rx - 0.8, top + 1.05, rz + 0.6));
           if (seed % 2 === 0) dishes.push(new THREE.Matrix4().makeRotationX(2.2).setPosition(rx - 1.2, top + 0.5, rz + 0.5));
         }
       }
@@ -595,6 +678,7 @@ export class WorldRender {
       g.add(m);
     };
     instanced(new THREE.CylinderGeometry(0.6, 0.6, 1.1, 8), this.tank, tanks);
+    instanced(new THREE.BoxGeometry(2.6, 1.5, 2.2).translate(0, 0.75, 0), this.bulkheadMat, bulkheads);
     instanced(this.dish, this.white, dishes, false);
     // Balcony slabs and railings, shop awnings and signboards.
     if (balconyM.length) {

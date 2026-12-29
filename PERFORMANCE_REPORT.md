@@ -22,21 +22,35 @@ Measured 2026-12-29 on the seven shipped regions, all five presets.
 
 | Region | Very Low | Low | Medium | High | Ultra |
 |---|---|---|---|---|---|
-| Alger Centre | 174 / 86 k | 304 / 145 k | 618 / 317 k | 788 / 376 k | 788 / 376 k |
-| Oran | 153 / 76 k | 240 / 117 k | 567 / 213 k | 635 / 264 k | 635 / 264 k |
-| Constantine | 175 / 84 k | 267 / 115 k | 558 / 280 k | 607 / 329 k | 607 / 329 k |
-| Tipaza | 165 / 62 k | 270 / 88 k | 515 / 293 k | 727 / 350 k | 727 / 350 k |
-| Ghardaïa | 125 / 46 k | 187 / 77 k | 454 / 313 k | 517 / 363 k | 517 / 363 k |
-| Chréa | 90 / 28 k | 123 / 38 k | 366 / 125 k | 412 / 187 k | 412 / 187 k |
-| Tamanrasset | 96 / 27 k | 140 / 44 k | 347 / 101 k | 393 / 149 k | 393 / 149 k |
+| Alger Centre | 195 / 113 k | 338 / 200 k | 670 / 883 k | 840 / 1 123 k | 840 / 1 123 k |
+| Oran | 165 / 110 k | 258 / 181 k | 622 / 473 k | 693 / 598 k | 693 / 598 k |
+| Constantine | 202 / 116 k | 303 / 171 k | 608 / 755 k | 658 / 938 k | 658 / 938 k |
+| Tipaza | 190 / 87 k | 306 / 136 k | 563 / 809 k | 778 / 1 044 k | 778 / 1 044 k |
+| Ghardaïa | 144 / 51 k | 223 / 92 k | 468 / 831 k | 534 / 1 050 k | 534 / 1 050 k |
+| Chréa | 99 / 45 k | 132 / 116 k | 397 / 565 k | 446 / 806 k | 446 / 806 k |
+| Tamanrasset | 108 / 27 k | 159 / 48 k | 379 / 218 k | 425 / 301 k | 425 / 301 k |
 
 Chunks resident at spawn: 9 (Very Low) → 15 (Low) → 23–24 (Medium and above).
 
 **High and Ultra produce identical geometry** — the difference between them is
 shadows (3 cascades vs 2), shadow distance (130 m vs 90 m), view distance
 (1,100 m vs 700 m), SSAO, reflections and motion blur. So Ultra costs fill rate, not
-polygons. Medium → High adds ~25 % meshes and ~20–45 % triangles (more chunks and
+polygons. Medium → High adds ~15 % meshes and ~25 % triangles (more chunks and
 façade detail).
+
+**Why Medium is ~4× Low in triangles.** From Medium up every window on a
+street-facing wall is a real opening: a recessed pane, a pier between two windows
+and a sill per window (6 triangles per window instead of 2 for a flat painted
+band), plus string courses at each floor line and pilasters every 19.2 m. That is
+what removed the "flat cubes" look, and it is why the Medium/High column jumped
+from the ~300 k measured before the façade rework. If a machine cannot hold ~800 k
+triangles in view, Low (200 k, painted band, no openings) is the intended step
+down — `recommendPreset()` already sends a GT 610 there.
+
+The ground floor is part of that cost: from Medium up a non-shop ground floor gets
+its own bay rhythm — doors every third bay, windows with sills, a 0.24 m plinth —
+because a blank three-metre band at eye level is what makes a block look like a
+barracks. That is roughly 60 triangles per bay on top of the upper floors.
 
 ## What each preset actually changes (`src/game/settings.ts`)
 
@@ -79,18 +93,26 @@ The HUD already prints FPS, frame ms, draw calls, triangles, physics ms and AI m
 and `Game.runBenchmark()` runs a 15-second sample with the GPU name attached. Run it
 per preset on the target machine to get the numbers this report deliberately omits.
 
-## Chunk cost (façade system, measured earlier this session)
+## What the façade detail costs (measured, Alger Centre)
 
-For the densest shipped chunk (`algiers` chunk 0,0):
+The scene total is the honest unit here, because terrain and road ribbons are
+shared and a per-building figure hides them. Comparing the same region and the
+same camera radius across tiers isolates the façade system:
 
-| Building detail | Draw batches | Triangles |
+| Tier | Triangles | What changed |
 |---|---|---|
-| 1 (Low) | 26 | ~15 k |
-| 2 (Medium+) | 32 | ~19 k |
+| Low | 200 k | painted window bands, one door, flat shopfront |
+| Medium | 883 k | + real openings on street walls (pane, pier, per-window sill), string course per floor, pilasters every 19.2 m, inhabited ground floor |
+| High | 1 123 k | + modelled return reveals, + more chunks and props |
 
-Façade details (window strips, sills, cornices, balconies, awnings, signs) add
-~4 k triangles and 6 draw batches per dense chunk over the plain box version — the
-price of "real buildings, not cubes".
+So the "not cubes" pass roughly **quadruples** the triangle count between Low and
+Medium. That is the deliberate trade: Low is for the GT 610 class, Medium for
+anything made after ~2015. It is not free and it is not hidden — the HUD prints
+the live triangle count, and `recommendPreset()` picks the tier from the GPU.
+
+Cost is bounded by the streaming ring (a chunk is dropped when it leaves), so
+peak triangles stay close to the table at spawn, plus ~20 % for the ring turning.
+
 
 ## Memory
 

@@ -4,6 +4,21 @@ A browser driving and exploration game set in **real Algeria**, built from OpenS
 
 Next.js 16 · React 19 · Three.js 0.188 · Rapier 0.21 · TypeScript. **No binary assets are required** — vehicles, characters, animals, props and textures are generated in code, so a bare checkout runs.
 
+## What it looks like
+
+![Algiers street level](docs/preview-algiers-2.png)
+
+*Alger Centre, rendered from the game's own scene graph by `scripts/render-preview.ts`
+(CPU rasteriser — there is no GPU in this build environment). It shows real
+openings, sills, string courses, pilasters, kerbs, lane paint and a zebra crossing.
+It does **not** show textures, shadows or frame rate; read `PREVIEW.md` before
+judging the game by these images.*
+
+| | |
+|---|---|
+| ![aerial](docs/preview-algiers-3.png) | ![facade](docs/preview-oran-2.png) |
+| Algiers from 68 m up | Oran: a 5-storey block, ground floor included |
+
 ## Quick start
 
 ```bash
@@ -57,7 +72,7 @@ Attribution is also shown on the game's menu screen.
 Start with **PROJECT_STATUS.md** (what works, what does not), then **KNOWN_LIMITATIONS.md**.
 Coverage and sources: **GEOGRAPHIC_COVERAGE.md**, **DATA_SOURCE_REGISTER.md**, **LICENSE_REGISTER.md**,
 **ASSET_MANIFEST.csv**, **VEHICLE_REGISTER.csv**, **LANDMARK_REGISTER.csv**.
-Evidence: **PHYSICS_TEST_REPORT.md**, **PERFORMANCE_REPORT.md**, **TEST_REPORT.md**.
+Evidence: **PHYSICS_TEST_REPORT.md**, **PERFORMANCE_REPORT.md**, **TEST_REPORT.md**, **PREVIEW.md**.
 Next work: **NEXT_STEPS.md**. Resuming development: **PROJECT_HANDOFF.md**.
 Design notes: ARCHITECTURE, PHYSICS_DESIGN, NPC_SIMULATION, WEATHER_SYSTEM,
 GRAPHICS_BENCHMARKS, GEOGRAPHIC_DATA_SOURCES, ASSET_LICENSE_AUDIT, RELEASE_CHECKLIST.
