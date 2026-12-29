@@ -40,3 +40,4 @@ Honest list, ordered by how much it hurts "maximum realism".
 - Graphics settings require a reload to apply.
 - The chosen trailer type and its cargo are not saved; on load a climate-appropriate trailer is parked beside the car (the menu choice overrides it for the session).
 - Seen twice in testing: Next's "This page couldn't load" right after a server restart; reloading after the server settled worked.
+- A cached JS bundle behind fresh HTML still shows a one-time hydration warning before the app reloads itself to the matching build (see `aow-build` meta).

@@ -58,6 +58,18 @@ export default function GameApp() {
     } catch { setStorage("Browser storage is unavailable; progress will not be kept."); }
   }, []);
 
+  // A cached JS bundle behind fresh HTML shows up as a hydration diff and, worse,
+  // keeps running old code. Compare the build id the server sent with ours and
+  // reload once per session when they disagree.
+  useEffect(() => {
+    const served = document.querySelector('meta[name="aow-build"]')?.getAttribute("content");
+    if (!served || served === BUILD) return;
+    const key = "aow-build-reload";
+    if (sessionStorage.getItem(key) === served) return;
+    try { sessionStorage.setItem(key, served); } catch { /* private mode */ }
+    location.reload();
+  }, []);
+
   useEffect(() => {
     setSettings(loadSettings());
     void refresh();
@@ -253,7 +265,7 @@ export default function GameApp() {
                   {tab === "settings" && <SettingsPanel value={settings} onChange={changeSettings} />}
                   {tab === "help" && <dl className="grid gap-1 text-sm sm:grid-cols-2">{CONTROLS.map(([k, v]) => <div key={k} className="flex gap-2"><dt className="min-w-32 font-mono text-emerald-300">{k}</dt><dd>{v}</dd></div>)}</dl>}
                 </div>
-                <p className="mt-4 text-[11px] text-slate-400">Map, street furniture and place names © OpenStreetMap contributors (ODbL). Elevation: Terrarium tiles (SRTM and others, AWS Open Data). Vehicles are real models sold in Algeria, built procedurally from their published dimensions — no manufacturer badges or licensed 3D scans are used. Trailers, people and police events are fictional. · build {BUILD}</p>
+                <p suppressHydrationWarning className="mt-4 text-[11px] text-slate-400">Map, street furniture and place names © OpenStreetMap contributors (ODbL). Elevation: Terrarium tiles (SRTM and others, AWS Open Data). Vehicles are real models sold in Algeria, built procedurally from their published dimensions — no manufacturer badges or licensed 3D scans are used. Trailers, people and police events are fictional. · build {BUILD}</p>
               </>
             )}
           </div>
