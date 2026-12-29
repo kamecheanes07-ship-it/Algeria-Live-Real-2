@@ -259,9 +259,6 @@ export class TrailerSim {
         const hold = Math.min(vh * mass * 0.5, 0.75 * load) * dt;
         body.applyImpulseAtPoint({ x: (-vJack.x / vh) * hold, y: 0, z: (-vJack.z / vh) * hold }, jack, true);
       }
-      if (brake < 0.05 && Math.abs(ang.y) < 0.05) {
-        body.applyImpulse({ x: 0, y: 0, z: 0 }, true);
-      }
     }
   }
 
